@@ -398,7 +398,7 @@ func (s *Store) TicketRelease(ctx context.Context, in ReleaseInput) (Ticket, err
 //nolint:lll // a struct tag cannot be split
 type CloseInput struct {
 	ID         int64  `json:"id" jsonschema:"ticket to close"`
-	Agent      string `json:"agent" jsonschema:"your own agent name, the same one used to claim"`
+	Agent      string `json:"agent" jsonschema:"name of the agent that holds the claim; your own if the ticket is not claimed"`
 	Resolution string `json:"resolution" jsonschema:"short note on what was done, or why nothing was needed; agents working on dependent tickets read it"`
 }
 

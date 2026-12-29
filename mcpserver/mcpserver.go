@@ -39,7 +39,7 @@ func Register(server *mcp.Server, store *ticket.Store) {
 			"Works on any agent's claim: release another agent's only if that agent is dead, because claims never expire.")
 	add(server, "ticket_close", store.TicketClose,
 		"Close a ticket for good when its work is done or not needed. There is no reopen. "+
-			"The ticket must be claimed by you, or be ready. "+
+			"The ticket must be claimed by the given agent, or be ready. "+
 			"If a blocked ticket is not needed, remove its blockers with ticket_update first. "+
 			"Closing always unblocks dependent tickets, whatever the resolution says. "+
 			"Returns it with now_ready, the tickets this made ready.")

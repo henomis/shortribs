@@ -2,6 +2,8 @@ module github.com/henomis/shortribs
 
 go 1.26.4
 
+toolchain go1.26.12
+
 require (
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	modernc.org/sqlite v1.64.0

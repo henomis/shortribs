@@ -6,7 +6,7 @@ You, an agent or a script puts the work on a Board. Each agent Claims a Ticket, 
 
 ## Why the name?
 
-The idea came to me while I was preparing short ribs for dinner. I wrote a [spec](docs/SPEC.md), and some agents built the project from it. It also rhymes with "dibs", which is what an agent calls on a Ticket.
+The idea came to me while I was preparing short ribs for dinner. I wrote a [spec](docs/SPEC.md), and some agents built the project from it.
 
 ## What it does
 
@@ -107,6 +107,5 @@ The package is `github.com/henomis/shortribs`. To add the tools to an MCP server
 make build      # build ./shortribs
 make check      # formatting, vet and tests: run it before a commit
 make lint       # golangci-lint
-make site       # serve the website in web/
 make help       # every target
 ```

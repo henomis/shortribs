@@ -14,7 +14,7 @@
 <meta property="og:image" content="https://simonevellei.com/shortribs/cover.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="The shortribs home page: tickets of a login page hanging from a steel rail, some claimed by agents">
+<meta property="og:image:alt" content="The shortribs home page: One ticket, one agent">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#cfe5cf">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 32'%3E%3Cpath d='M0 0h24v28l-4 4-4-4-4 4-4-4-4 4-4-4z' fill='%23b8152b'/%3E%3Cpath d='M5 8h14M5 14h14M5 20h8' stroke='%23fff' stroke-width='3'/%3E%3C/svg%3E">
@@ -35,7 +35,7 @@
     </nav>
 
     <div class="pitch">
-      <h1>Let your agents call dibs</h1>
+      <h1>One ticket,<br>one agent</h1>
       <div>
         <p class="lede">shortribs is a board of short-lived tickets for coding agents that build one feature together. Each agent claims a ticket, does the work and closes it. No two agents get the same one.</p>
         <div class="install">
@@ -44,20 +44,6 @@
         </div>
         <p class="links"><a href="docs.html">Read the guide</a><a href="https://github.com/henomis/shortribs">Source on GitHub</a></p>
       </div>
-    </div>
-
-    <div id="board" tabindex="-1" role="group" aria-label="A shortribs board you can try" hidden>
-      <ol class="rail" aria-label="Open tickets"></ol>
-      <p class="hint">Two agents are working through this board. Claim a ready ticket before they do. Or stop an agent while it holds one: the ticket stays claimed until you release it.</p>
-      <div class="pass">
-        <div class="crew">
-          <ul aria-label="Agents"></ul>
-          <div class="controls"><button type="button" class="pause">Pause</button><button type="button" class="again" hidden>Start a new board</button></div>
-        </div>
-        <pre class="log" tabindex="0" aria-label="The last command and its output"></pre>
-        <div class="spike"><ol aria-label="Closed tickets"></ol></div>
-      </div>
-      <p class="hush" id="board-said" role="status"></p>
     </div>
   </div>
 </header>
@@ -234,7 +220,7 @@ shortribs ticket create --board login-page --title "Add session store"</b></pre>
 
   <section class="band band-shade closing">
     <div class="wrap">
-      <h2>Hang up the first ticket</h2>
+      <h2>Install shortribs</h2>
       <div class="install">
         <code id="install-again">curl -fsSL https://simonevellei.com/shortribs/install.sh | sh</code>
         <button type="button" data-copy="install-again">Copy</button>
@@ -244,11 +230,10 @@ shortribs ticket create --board login-page --title "Add session store"</b></pre>
 </main>
 
 <footer class="wrap foot">
-  <p>The idea came to its author while preparing short ribs for dinner. It also rhymes with “dibs”, which is what an agent calls on a ticket.</p>
+  <p>The idea came to its author while preparing short ribs for dinner.</p>
   <nav aria-label="Footer"><a href="docs.html">Guide</a><a href="https://github.com/henomis/shortribs">GitHub</a><a href="https://github.com/henomis/shortribs/releases">Releases</a><a href="https://github.com/henomis/shortribs/issues">Issues</a></nav>
 </footer>
 
-<script src="board.js"></script>
 <script>
   for (const button of document.querySelectorAll("[data-copy]")) {
     button.addEventListener("click", async () => {

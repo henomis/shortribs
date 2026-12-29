@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Command ai-ticket offers the operations of the ticket library on the command
+// Command shortribs offers the operations of the ticket library on the command
 // line, and as an MCP server over stdio.
 package main
 
@@ -31,8 +31,8 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	ticket "github.com/henomis/ai-ticket"
-	"github.com/henomis/ai-ticket/mcpserver"
+	ticket "github.com/henomis/shortribs"
+	"github.com/henomis/shortribs/mcpserver"
 )
 
 const (
@@ -90,7 +90,7 @@ var commands = []command{
 }
 
 func serveMCP(ctx context.Context, s *ticket.Store) (any, error) {
-	server := mcp.NewServer(&mcp.Implementation{Name: "ai-ticket"}, nil)
+	server := mcp.NewServer(&mcp.Implementation{Name: "shortribs"}, nil)
 	mcpserver.Register(server, s)
 
 	return nil, server.Run(ctx, &mcp.StdioTransport{})
@@ -98,7 +98,7 @@ func serveMCP(ctx context.Context, s *ticket.Store) (any, error) {
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
-		fmt.Fprintln(os.Stderr, "ai-ticket:", err)
+		fmt.Fprintln(os.Stderr, "shortribs:", err)
 		os.Exit(1)
 	}
 }
@@ -120,13 +120,13 @@ func run(args []string) error {
 				fmt.Printf("  %-15s %s\n", c.name(), summary)
 			}
 
-			fmt.Print("\nRun 'ai-ticket <command> --help' for its arguments.\n")
+			fmt.Print("\nRun 'shortribs <command> --help' for its arguments.\n")
 
 			return nil
 		}
 	}
 
-	return fmt.Errorf("unknown command %q, run 'ai-ticket --help' for the list", strings.Join(args, " "))
+	return fmt.Errorf("unknown command %q, run 'shortribs --help' for the list", strings.Join(args, " "))
 }
 
 func (c command) name() string { return strings.ReplaceAll(c.tool, "_", " ") }
@@ -218,7 +218,7 @@ func text(name, value string) (string, error) {
 func (c command) exec(args []string) error {
 	flags, positional, required := c.fields()
 	flags.SetOutput(io.Discard) // main prints the error
-	db := flags.String("db", "", "database `file` (default ai-ticket.db in the git directory shared by all worktrees)")
+	db := flags.String("db", "", "database `file` (default shortribs.db in the git directory shared by all worktrees)")
 
 	asJSON := new(bool)
 	if c.tool != mcpCommand {
@@ -233,7 +233,7 @@ func (c command) exec(args []string) error {
 			c.printHelp(flags, positional, required)
 			return nil
 		} else if err != nil {
-			return fmt.Errorf("%w, run 'ai-ticket %s --help'", err, c.name())
+			return fmt.Errorf("%w, run 'shortribs %s --help'", err, c.name())
 		}
 
 		if flags.NArg() == 0 {
@@ -248,7 +248,7 @@ func (c command) exec(args []string) error {
 		positional.VisitAll(func(f *flag.Flag) { free = f })
 
 		if free == nil || given[free.Name] {
-			return fmt.Errorf("unexpected argument %q, run 'ai-ticket %s --help'", arg, c.name())
+			return fmt.Errorf("unexpected argument %q, run 'shortribs %s --help'", arg, c.name())
 		}
 
 		if err := positional.Set(free.Name, arg); err != nil {
@@ -266,7 +266,7 @@ func (c command) exec(args []string) error {
 				name = "--" + name
 			}
 
-			return fmt.Errorf("%s is required, run 'ai-ticket %s --help'", name, c.name())
+			return fmt.Errorf("%s is required, run 'shortribs %s --help'", name, c.name())
 		}
 	}
 
@@ -300,7 +300,7 @@ func (c command) exec(args []string) error {
 }
 
 func (c command) printHelp(flags, positional *flag.FlagSet, required []string) {
-	fmt.Printf("Usage: ai-ticket %s", c.name())
+	fmt.Printf("Usage: shortribs %s", c.name())
 	positional.VisitAll(func(f *flag.Flag) {
 		if slices.Contains(required, f.Name) {
 			fmt.Printf(" <%s>", f.Name)

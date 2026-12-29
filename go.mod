@@ -1,4 +1,4 @@
-module github.com/henomis/ai-ticket
+module github.com/henomis/shortribs
 
 go 1.26.4
 

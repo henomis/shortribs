@@ -31,7 +31,7 @@ import (
 
 // TestMain lets tests re-execute this binary as a separate agent process.
 func TestMain(m *testing.M) {
-	name := os.Getenv("AI_TICKET_TEST_CHILD")
+	name := os.Getenv("SHORTRIBS_TEST_CHILD")
 	if name == "" {
 		os.Exit(m.Run())
 	}
@@ -331,7 +331,7 @@ func runChildren(t *testing.T, name, path string, args ...string) []string {
 	for _, arg := range args {
 		cmd := exec.CommandContext(t.Context(), os.Args[0], path, arg)
 
-		cmd.Env = append(os.Environ(), "AI_TICKET_TEST_CHILD="+name)
+		cmd.Env = append(os.Environ(), "SHORTRIBS_TEST_CHILD="+name)
 
 		cmd.Stdin, cmd.Stdout, cmd.Stderr = start, new(bytes.Buffer), new(bytes.Buffer)
 		if err = cmd.Start(); err != nil {
@@ -656,7 +656,7 @@ func TestDefaultPath(t *testing.T) {
 	for _, d := range []string{repo, sub, worktree} {
 		t.Chdir(d)
 
-		if got, pathErr := DefaultPath(); pathErr != nil || got != filepath.Join(repo, ".git", "ai-ticket.db") {
+		if got, pathErr := DefaultPath(); pathErr != nil || got != filepath.Join(repo, ".git", "shortribs.db") {
 			t.Errorf("in %s: got %s, %v", d, got, pathErr)
 		}
 	}

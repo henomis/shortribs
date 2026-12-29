@@ -72,7 +72,7 @@ func DefaultPath() (string, error) {
 		return "", fmt.Errorf("no default database, pass a path explicitly: %w", err)
 	}
 	// Git may answer with a path relative to the current directory.
-	return filepath.Abs(filepath.Join(strings.TrimRight(string(out), "\r\n"), "ai-ticket.db"))
+	return filepath.Abs(filepath.Join(strings.TrimRight(string(out), "\r\n"), "shortribs.db"))
 }
 
 // Open opens the database file at path, creating it if needed.

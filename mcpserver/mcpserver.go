@@ -20,7 +20,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	ticket "github.com/henomis/ai-ticket"
+	ticket "github.com/henomis/shortribs"
 )
 
 // Register adds one tool per operation of store to server. The caller keeps

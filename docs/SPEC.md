@@ -1,16 +1,16 @@
-# ai-ticket specification
+# shortribs specification
 
 Short-lived, shared tickets for a **Coordinator** and its **Implementers** working on one feature, on one machine, in several processes and git worktrees. Terms are defined in [GLOSSARY.md](../GLOSSARY.md). The storage decision is explained in [ADR 0001](adr/0001-shared-sqlite-file-no-daemon.md).
 
 ## 1. Structure
 
-Module `github.com/henomis/ai-ticket`:
+Module `github.com/henomis/shortribs`:
 
 | Package | Role |
 |---|---|
 | root, `package ticket` | The library. Holds all rules. `Open(path)` returns a `Store` with one method per operation, each shaped `func(ctx, Input) (Output, error)` |
 | `mcpserver` | Registers every operation as a tool on a given MCP server, so it can be embedded in another one |
-| `cmd/ai-ticket` | The CLI. Parses flags into the same Input structs. `ai-ticket mcp` serves MCP over stdio |
+| `cmd/shortribs` | The CLI. Parses flags into the same Input structs. `shortribs mcp` serves MCP over stdio |
 
 - MCP and CLI are thin layers with no rules of their own. Both can be used on the same Board at the same time.
 - Importing only the library must not pull in the MCP SDK.
@@ -18,8 +18,8 @@ Module `github.com/henomis/ai-ticket`:
 
 ## 2. Storage
 
-- One SQLite file per repo, `ai-ticket.db`, in the directory given by `git rev-parse --git-common-dir`. All worktrees share it, and it cannot be committed.
-- The path can be overridden: `Open(path)` in the library, `--db` in the CLI and in `ai-ticket mcp`. Outside a git repo the override is required.
+- One SQLite file per repo, `shortribs.db`, in the directory given by `git rev-parse --git-common-dir`. All worktrees share it, and it cannot be committed.
+- The path can be overridden: `Open(path)` in the library, `--db` in the CLI and in `shortribs mcp`. Outside a git repo the override is required.
 - No daemon. Every process opens the file itself.
 - Every operation is atomic across processes: a check and the change that depends on it happen in one write transaction. Use immediate transactions and a busy timeout.
 
@@ -80,7 +80,7 @@ Module `github.com/henomis/ai-ticket`:
 
 ## 5. Operations
 
-Same names and fields in MCP and CLI: the tool `ticket_claim` is the command `ai-ticket ticket claim`, and the field `blocked_by` is the flag `--blocked-by`. Fields in **bold** are required.
+Same names and fields in MCP and CLI: the tool `ticket_claim` is the command `shortribs ticket claim`, and the field `blocked_by` is the flag `--blocked-by`. Fields in **bold** are required.
 
 | MCP tool | Input | Output |
 |---|---|---|
@@ -102,11 +102,11 @@ The Board is always passed explicitly. There is no "current board".
 ### CLI
 
 ```
-ai-ticket board create login-page
-ai-ticket ticket create --board login-page --title "Add form" --blocked-by 3,4 --body -
-ai-ticket ticket claim --board login-page --agent impl-1
-ai-ticket ticket close 5 --agent impl-1 --resolution "done in abc123"
-ai-ticket mcp
+shortribs board create login-page
+shortribs ticket create --board login-page --title "Add form" --blocked-by 3,4 --body -
+shortribs ticket claim --board login-page --agent impl-1
+shortribs ticket close 5 --agent impl-1 --resolution "done in abc123"
+shortribs mcp
 ```
 
 - The Board name in `board create|delete` and the Ticket id are positional. Flags may come before or after them.

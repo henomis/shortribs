@@ -1,4 +1,4 @@
-# ai-ticket
+# shortribs
 
 Short-lived, shared work tracking for a group of coding agents building one feature together on one machine.
 

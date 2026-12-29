@@ -1,7 +1,7 @@
-# ai-ticket — common tasks. Run "make help" for the list.
+# shortribs — common tasks. Run "make help" for the list.
 
-BIN := ai-ticket
-PKG := ./cmd/ai-ticket
+BIN := shortribs
+PKG := ./cmd/shortribs
 
 .DEFAULT_GOAL := build
 .PHONY: help build install test race fmt vet lint check license clean
@@ -9,10 +9,10 @@ PKG := ./cmd/ai-ticket
 help: ## List the targets
 	@awk -F ':.*## ' '/^[a-z-]+:.*## /{printf "  %-10s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
-build: ## Build ./ai-ticket
+build: ## Build ./shortribs
 	go build -o $(BIN) $(PKG)
 
-install: ## Install ai-ticket into GOBIN
+install: ## Install shortribs into GOBIN
 	go install $(PKG)
 
 test: ## Run the tests

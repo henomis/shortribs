@@ -1,9 +1,9 @@
 ---
-name: ai-ticket
-description: Build a feature or carry out an implementation request with several subagents in parallel, coordinated through ai-ticket Tickets on a shared Board. Splits the request into Tickets with Blockers, runs one Implementer subagent per Ticket in its own git worktree, and merges and checks the results. Use whenever the user wants to parallelize work, split a feature or spec across agents or subagents, "use ai-ticket", "make a board", or resume or finish an existing Board. Not for ordinary coding tasks where nobody asked for parallel work or several agents.
+name: shortribs
+description: Build a feature or carry out an implementation request with several subagents in parallel, coordinated through shortribs Tickets on a shared Board. Splits the request into Tickets with Blockers, runs one Implementer subagent per Ticket in its own git worktree, and merges and checks the results. Use whenever the user wants to parallelize work, split a feature or spec across agents or subagents, "use shortribs", "make a board", or resume or finish an existing Board. Not for ordinary coding tasks where nobody asked for parallel work or several agents.
 ---
 
-# ai-ticket: parallel implementation
+# shortribs: parallel implementation
 
 You are the **Coordinator**. You split the request into **Tickets** on a **Board**, start one **Implementer** subagent per Ticket, and merge what they deliver.
 
@@ -21,7 +21,7 @@ Read enough code to see how the request divides. If it is small, or every step n
 
 ## 2. Prepare
 
-- **Tools.** Use the MCP tools `board_*` and `ticket_*` (load them with ToolSearch if deferred). If the server is not connected, use the CLI: `ticket_claim` is `ai-ticket ticket claim`, the field `blocked_by` is `--blocked-by 3,4`, `--body -` reads stdin, `--json` gives the MCP output, and `--help` has the rest. With neither, tell the user and stop.
+- **Tools.** Use the MCP tools `board_*` and `ticket_*` (load them with ToolSearch if deferred). If the server is not connected, use the CLI: `ticket_claim` is `shortribs ticket claim`, the field `blocked_by` is `--blocked-by 3,4`, `--body -` reads stdin, `--json` gives the MCP output, and `--help` has the rest. With neither, tell the user and stop.
 - **Existing Board.** Call `board_list`. If this request already has a Board, go to [Resume](#resume).
 - **Clean checkout.** Implementers see only committed code. If uncommitted changes matter to the work or could collide with a merge, ask the user what to do with them. Untracked `.claude/worktrees/` is normal.
 - **Feature branch.** Use the current branch, or a new one if you are on the default branch. It stays checked out in your checkout until the end. Do not edit files there while Implementers run.
@@ -64,7 +64,7 @@ You are Implementer {name}. Carry out ticket {id} of board {board}, and only tha
    git switch -c {name} {feature branch}
 2. Claim the ticket: {full MCP tool name of ticket_claim} with id {id}, agent "{name}".
    If the tool is not loaded, use ToolSearch "select:{that name}". If it does not exist, run:
-   ai-ticket ticket claim {id} --agent {name}
+   shortribs ticket claim {id} --agent {name}
    The result has the full task and the resolutions of the tickets it builds on.
    If the claim fails, change nothing and report the error.
 3. Do the work, run the ticket's verification, and commit on your branch. The user approved

@@ -18,7 +18,7 @@ import (
 	"fmt"
 	"strings"
 
-	ticket "github.com/henomis/ai-ticket"
+	ticket "github.com/henomis/shortribs"
 )
 
 // format returns the short text for the Output of an operation.

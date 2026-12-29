@@ -30,18 +30,18 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	ticket "github.com/henomis/ai-ticket"
+	ticket "github.com/henomis/shortribs"
 )
 
 var binary string
 
 func TestMain(m *testing.M) {
-	dir, err := os.MkdirTemp("", "ai-ticket")
+	dir, err := os.MkdirTemp("", "shortribs")
 	if err != nil {
 		panic(err)
 	}
 
-	binary = filepath.Join(dir, "ai-ticket")
+	binary = filepath.Join(dir, "shortribs")
 	out, err := exec.Command("go", "build", "-o", binary, ".").CombinedOutput()
 
 	code := 1
@@ -136,7 +136,7 @@ func (c cli) fail(text string, args ...string) {
 	}
 }
 
-// mcp connects a real MCP client to `ai-ticket mcp`.
+// mcp connects a real MCP client to `shortribs mcp`.
 func (c cli) mcp(args ...string) *mcp.ClientSession {
 	c.t.Helper()
 
@@ -150,7 +150,7 @@ func (c cli) mcp(args ...string) *mcp.ClientSession {
 
 	c.t.Cleanup(func() {
 		if closeErr := s.Close(); closeErr != nil {
-			c.t.Errorf("ai-ticket mcp: %v", closeErr)
+			c.t.Errorf("shortribs mcp: %v", closeErr)
 		}
 	})
 
@@ -380,7 +380,7 @@ func TestJSONMatchesMCP(t *testing.T) {
 		t.Errorf("ticket close: %+v", closed)
 	}
 
-	if _, err := os.Stat(filepath.Join(c.dir, ".git", "ai-ticket.db")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(c.dir, ".git", "shortribs.db")); !os.IsNotExist(err) {
 		t.Errorf("--db was ignored: %v", err)
 	}
 }
@@ -429,7 +429,7 @@ func TestWorktrees(t *testing.T) {
 	b.want(want, "ticket", "list", "--board", "b")
 
 	if got := call(t, b.mcp(), "board_list", nil); !strings.Contains(got, `"claimed":1`) {
-		t.Errorf("ai-ticket mcp in a worktree: %s", got)
+		t.Errorf("shortribs mcp in a worktree: %s", got)
 	}
 
 	for _, c := range []cli{a, b} {

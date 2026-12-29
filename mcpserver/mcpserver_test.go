@@ -25,7 +25,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	ticket "github.com/henomis/ai-ticket"
+	ticket "github.com/henomis/shortribs"
 )
 
 type args = map[string]any

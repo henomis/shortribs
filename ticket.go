@@ -1,0 +1,296 @@
+package ticket
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+)
+
+// State is derived from a Ticket's data and never stored.
+type State string
+
+const (
+	Ready   State = "ready"
+	Blocked State = "blocked"
+	Claimed State = "claimed"
+	Closed  State = "closed"
+)
+
+// ticketsWithState is the only place where State is derived.
+const ticketsWithState = `(
+	SELECT *, CASE
+		WHEN closed_at IS NOT NULL THEN 'closed'
+		WHEN claimed_by IS NOT NULL THEN 'claimed'
+		WHEN EXISTS (
+			SELECT 1 FROM blockers JOIN tickets b ON b.id = blocker_id
+			WHERE ticket_id = tickets.id AND b.closed_at IS NULL
+		) THEN 'blocked'
+		ELSE 'ready'
+	END AS state
+	FROM tickets)`
+
+type Ticket struct {
+	ID         int64      `json:"id"`
+	Board      string     `json:"board"`
+	Title      string     `json:"title"`
+	Body       string     `json:"body,omitempty"`
+	State      State      `json:"state"`
+	BlockedBy  []int64    `json:"blocked_by"`
+	ClaimedBy  string     `json:"claimed_by,omitempty"`
+	Resolution string     `json:"resolution,omitempty"`
+	CreatedAt  time.Time  `json:"created_at"`
+	UpdatedAt  time.Time  `json:"updated_at"`
+	ClosedAt   *time.Time `json:"closed_at,omitempty"`
+}
+
+// Blocker is what the holder of a Ticket needs to know about one of its Blockers.
+type Blocker struct {
+	ID         int64  `json:"id"`
+	Title      string `json:"title"`
+	State      State  `json:"state"`
+	Resolution string `json:"resolution,omitempty"`
+}
+
+// FullTicket is a Ticket with the details of its Blockers.
+type FullTicket struct {
+	Ticket
+	Blockers []Blocker `json:"blockers"`
+}
+
+type TicketCreateInput struct {
+	Board     string  `json:"board"`
+	Title     string  `json:"title"`
+	Body      string  `json:"body,omitempty"`
+	BlockedBy []int64 `json:"blocked_by,omitempty"`
+}
+
+// TicketCreate adds a Ticket to an existing Board.
+func (s *Store) TicketCreate(ctx context.Context, in TicketCreateInput) (Ticket, error) {
+	if err := checkTitle(in.Title); err != nil {
+		return Ticket{}, err
+	}
+	var t Ticket
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		if err := requireBoard(ctx, tx, in.Board); err != nil {
+			return err
+		}
+		now := time.Now().UTC()
+		res, err := tx.ExecContext(ctx,
+			`INSERT INTO tickets (board, title, body, created_at, updated_at) VALUES (?, ?, ?, ?, ?)`,
+			in.Board, in.Title, in.Body, now, now)
+		if err != nil {
+			return err
+		}
+		id, err := res.LastInsertId()
+		if err != nil {
+			return err
+		}
+		if err := addBlockers(ctx, tx, id, in.Board, in.BlockedBy); err != nil {
+			return err
+		}
+		t, err = getTicket(ctx, tx, id)
+		return err
+	})
+	if err != nil {
+		return Ticket{}, err
+	}
+	return t, nil
+}
+
+// TicketUpdateInput changes only the fields that are set.
+type TicketUpdateInput struct {
+	ID             int64   `json:"id"`
+	Title          *string `json:"title,omitempty"`
+	Body           *string `json:"body,omitempty"`
+	AddBlockers    []int64 `json:"add_blockers,omitempty"`
+	RemoveBlockers []int64 `json:"remove_blockers,omitempty"`
+}
+
+// TicketUpdate edits an open Ticket. Blockers are removed before others are
+// added. Adding a present Blocker or removing an absent one has no effect.
+func (s *Store) TicketUpdate(ctx context.Context, in TicketUpdateInput) (Ticket, error) {
+	if in.Title != nil {
+		if err := checkTitle(*in.Title); err != nil {
+			return Ticket{}, err
+		}
+	}
+	var t Ticket
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		var err error
+		if t, err = getTicket(ctx, tx, in.ID); err != nil {
+			return err
+		}
+		if t.State == Closed {
+			return fmt.Errorf("ticket %d is closed and cannot be edited: create a new one", in.ID)
+		}
+		_, err = tx.ExecContext(ctx,
+			`UPDATE tickets SET title = COALESCE(?, title), body = COALESCE(?, body), updated_at = ? WHERE id = ?`,
+			in.Title, in.Body, time.Now().UTC(), in.ID)
+		if err != nil {
+			return err
+		}
+		for _, b := range in.RemoveBlockers {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM blockers WHERE ticket_id = ? AND blocker_id = ?`, in.ID, b); err != nil {
+				return err
+			}
+		}
+		if err := addBlockers(ctx, tx, in.ID, t.Board, in.AddBlockers); err != nil {
+			return err
+		}
+		t, err = getTicket(ctx, tx, in.ID)
+		return err
+	})
+	if err != nil {
+		return Ticket{}, err
+	}
+	return t, nil
+}
+
+type TicketListInput struct {
+	Board string `json:"board"`
+	State State  `json:"state,omitempty"`
+}
+
+type TicketListOutput struct {
+	Tickets []Ticket `json:"tickets"`
+}
+
+// TicketList returns the Tickets of a Board without their bodies, oldest
+// first, optionally only those in one State.
+func (s *Store) TicketList(ctx context.Context, in TicketListInput) (TicketListOutput, error) {
+	switch in.State {
+	case "", Ready, Blocked, Claimed, Closed:
+	default:
+		return TicketListOutput{}, fmt.Errorf("invalid state %q: use ready, blocked, claimed or closed", in.State)
+	}
+	var out TicketListOutput
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		if err := requireBoard(ctx, tx, in.Board); err != nil {
+			return err
+		}
+		var err error
+		out.Tickets, err = queryTickets(ctx, tx, `board = ? AND ? IN ('', state)`, in.Board, in.State)
+		return err
+	})
+	if err != nil {
+		return TicketListOutput{}, err
+	}
+	for i := range out.Tickets {
+		out.Tickets[i].Body = ""
+	}
+	return out, nil
+}
+
+type TicketGetInput struct {
+	ID int64 `json:"id"`
+}
+
+// TicketGet returns one Ticket with its Blockers' Resolutions.
+func (s *Store) TicketGet(ctx context.Context, in TicketGetInput) (FullTicket, error) {
+	var t FullTicket
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		var err error
+		t, err = getFullTicket(ctx, tx, in.ID)
+		return err
+	})
+	if err != nil {
+		return FullTicket{}, err
+	}
+	return t, nil
+}
+
+func checkTitle(title string) error {
+	if strings.TrimSpace(title) == "" {
+		return errors.New("title is required")
+	}
+	return nil
+}
+
+// addBlockers makes each of blockers block the Ticket id, which is on board.
+func addBlockers(ctx context.Context, tx *sql.Tx, id int64, board string, blockers []int64) error {
+	for _, blocker := range blockers {
+		b, err := getTicket(ctx, tx, blocker)
+		if err != nil {
+			return fmt.Errorf("blocker: %w", err)
+		}
+		if b.Board != board {
+			return fmt.Errorf("ticket %d cannot block ticket %d: it is on board %q, not %q", blocker, id, b.Board, board)
+		}
+		var cycle bool
+		err = tx.QueryRowContext(ctx, `
+			WITH RECURSIVE upstream(id) AS (
+				SELECT ?
+				UNION
+				SELECT blocker_id FROM blockers JOIN upstream ON ticket_id = upstream.id
+			)
+			SELECT EXISTS (SELECT 1 FROM upstream WHERE id = ?)`, blocker, id).Scan(&cycle)
+		if err != nil {
+			return err
+		}
+		if cycle {
+			return fmt.Errorf("ticket %d cannot block ticket %d: it would create a cycle", blocker, id)
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO blockers (ticket_id, blocker_id) VALUES (?, ?)`, id, blocker); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func getTicket(ctx context.Context, tx *sql.Tx, id int64) (Ticket, error) {
+	ts, err := queryTickets(ctx, tx, `id = ?`, id)
+	if err != nil {
+		return Ticket{}, err
+	}
+	if len(ts) == 0 {
+		return Ticket{}, fmt.Errorf("ticket %d not found", id)
+	}
+	return ts[0], nil
+}
+
+func getFullTicket(ctx context.Context, tx *sql.Tx, id int64) (FullTicket, error) {
+	t, err := getTicket(ctx, tx, id)
+	if err != nil {
+		return FullTicket{}, err
+	}
+	bs, err := queryTickets(ctx, tx, `id IN (SELECT blocker_id FROM blockers WHERE ticket_id = ?)`, id)
+	if err != nil {
+		return FullTicket{}, err
+	}
+	full := FullTicket{Ticket: t, Blockers: []Blocker{}}
+	for _, b := range bs {
+		full.Blockers = append(full.Blockers, Blocker{b.ID, b.Title, b.State, b.Resolution})
+	}
+	return full, nil
+}
+
+// queryTickets returns the Tickets that match the SQL condition where, oldest first.
+func queryTickets(ctx context.Context, tx *sql.Tx, where string, args ...any) ([]Ticket, error) {
+	rows, err := tx.QueryContext(ctx, `
+		SELECT id, board, title, body, state, COALESCE(claimed_by, ''), COALESCE(resolution, ''),
+			created_at, updated_at, closed_at,
+			(SELECT json_group_array(blocker_id ORDER BY blocker_id) FROM blockers WHERE ticket_id = t.id)
+		FROM `+ticketsWithState+` t WHERE `+where+` ORDER BY id`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	ts := []Ticket{}
+	for rows.Next() {
+		var t Ticket
+		var blockedBy []byte
+		if err := rows.Scan(&t.ID, &t.Board, &t.Title, &t.Body, &t.State, &t.ClaimedBy, &t.Resolution,
+			&t.CreatedAt, &t.UpdatedAt, &t.ClosedAt, &blockedBy); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal(blockedBy, &t.BlockedBy); err != nil {
+			return nil, err
+		}
+		ts = append(ts, t)
+	}
+	return ts, rows.Err()
+}

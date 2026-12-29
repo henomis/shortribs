@@ -56,7 +56,7 @@ func Register(server *mcp.Server, store *ticket.Store) {
 			"The ticket must be claimed by the given agent, or be ready. "+
 			"If a blocked ticket is not needed, remove its blockers with ticket_update first. "+
 			"Closing always unblocks dependent tickets, whatever the resolution says. "+
-			"Returns it with now_ready, the tickets this made ready.")
+			"Returns it with now_ready, the tickets this made ready, all without their bodies.")
 }
 
 func add[In, Out any](server *mcp.Server, name string, op func(context.Context, In) (Out, error), description string) {

@@ -89,11 +89,13 @@ Same names and fields in MCP and CLI: the tool `ticket_claim` is the command `ai
 | `board_delete` | **name**, force | Deleted name |
 | `ticket_create` | **board**, **title**, body, blocked_by | Ticket |
 | `ticket_update` | **id**, title, body, add_blockers, remove_blockers | Ticket |
-| `ticket_list` | **board**, state | Tickets, without bodies |
-| `ticket_get` | **id** | Full Ticket, with its Blockers' Resolutions |
+| `ticket_list` | **board**, state | Tickets |
+| `ticket_get` | **id** | Full Ticket |
 | `ticket_claim` | id or board, **agent** | Full Ticket or none, plus counts |
 | `ticket_release` | **id** | Ticket |
 | `ticket_close` | **id**, **agent**, **resolution** | Ticket, plus Tickets now ready |
+
+A full Ticket has the body and its Blockers' Resolutions. No other output has a body, so that a Coordinator does not get back the long text it wrote.
 
 The Board is always passed explicitly. There is no "current board".
 

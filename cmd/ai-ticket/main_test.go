@@ -316,8 +316,10 @@ func TestUpdate(t *testing.T) {
 	check := func(stdin, title, body string, blockedBy []int64, args ...string) {
 		t.Helper()
 
-		var got ticket.Ticket
-		if err := json.Unmarshal([]byte(c.ok(stdin, append([]string{"ticket", "update", "--json"}, args...)...)), &got); err != nil {
+		c.ok(stdin, append([]string{"ticket", "update"}, args...)...)
+
+		var got ticket.FullTicket
+		if err := json.Unmarshal([]byte(c.ok("", "ticket", "get", "--json", "3")), &got); err != nil {
 			t.Fatal(err)
 		}
 

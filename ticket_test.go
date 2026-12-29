@@ -142,7 +142,7 @@ func TestStates(t *testing.T) {
 	}
 
 	all, err := s.TicketList(t.Context(), ListInput{Board: "a"})
-	if err != nil || len(all.Tickets) != 4 || all.Tickets[0].Body != "" {
+	if err != nil || len(all.Tickets) != 4 {
 		t.Errorf("list all: %+v, %v", all, err)
 	}
 
@@ -195,13 +195,13 @@ func TestCreateAndUpdate(t *testing.T) {
 	before := get(t, s, two)
 
 	got, err := s.TicketUpdate(t.Context(), UpdateInput{ID: two, Title: &title, AddBlockers: []int64{one, one}})
-	if err != nil || got.Title != "new" || got.Body != "b" || !reflect.DeepEqual(got.BlockedBy, []int64{one}) ||
+	if err != nil || got.Title != "new" || get(t, s, two).Body != "b" || !reflect.DeepEqual(got.BlockedBy, []int64{one}) ||
 		!got.UpdatedAt.After(before.UpdatedAt) || !got.CreatedAt.Equal(before.CreatedAt) {
 		t.Errorf("update: %+v, %v", got, err)
 	}
 
 	got, err = s.TicketUpdate(t.Context(), UpdateInput{ID: two, Body: &empty, RemoveBlockers: []int64{one}})
-	if err != nil || got.Title != "new" || got.Body != "" || got.BlockedBy == nil || len(got.BlockedBy) != 0 {
+	if err != nil || got.Title != "new" || get(t, s, two).Body != "" || got.BlockedBy == nil || len(got.BlockedBy) != 0 {
 		t.Errorf("update: %+v, %v", got, err)
 	}
 

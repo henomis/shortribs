@@ -223,6 +223,36 @@ func TestEveryTool(t *testing.T) {
 	}
 }
 
+// The raw text, because decoding into a type without a body would hide one.
+func TestOnlyGetAndClaimReturnBody(t *testing.T) {
+	s := connect(t)
+	text(t, s, false, "board_create", args{"name": "b"})
+
+	for _, c := range []struct {
+		tool string
+		in   args
+		want bool
+	}{
+		{"ticket_create", args{"board": "b", "title": "first", "body": "do it"}, false},
+		{"ticket_create", args{"board": "b", "title": "second", "body": "do it", "blocked_by": []int64{1}}, false},
+		{"ticket_update", args{"id": 1, "body": "do it well"}, false},
+		{"ticket_list", args{"board": "b"}, false},
+		{"ticket_get", args{"id": 1}, true},
+		{"ticket_claim", args{"id": 1, "agent": "a"}, true},
+		{"ticket_release", args{"id": 1}, false},
+		{"ticket_close", args{"id": 1, "agent": "a", "resolution": "did it"}, false},
+	} {
+		got := text(t, s, false, c.tool, c.in)
+		if strings.Contains(got, `"body":"do it well"`) != c.want || strings.Contains(got, "do it") != c.want {
+			t.Errorf("%s: want body %v: %s", c.tool, c.want, got)
+		}
+
+		if c.tool == "ticket_close" && !strings.Contains(got, `"now_ready":[{"`) {
+			t.Errorf("ticket_close made nothing ready: %s", got)
+		}
+	}
+}
+
 func TestLibraryErrorIsToolError(t *testing.T) {
 	if got := text(t, connect(t), true, "ticket_get", args{"id": 7}); got != "ticket 7 not found" {
 		t.Errorf("got %q", got)

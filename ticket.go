@@ -48,12 +48,11 @@ const ticketsWithState = `(
 	END AS state
 	FROM tickets)`
 
-// Ticket is a unit of work on a Board.
+// Ticket is a unit of work on a Board, without its body: see FullTicket.
 type Ticket struct {
 	ID         int64      `json:"id"`
 	Board      string     `json:"board"`
 	Title      string     `json:"title"`
-	Body       string     `json:"body,omitempty"`
 	State      State      `json:"state"`
 	BlockedBy  []int64    `json:"blocked_by"`
 	ClaimedBy  string     `json:"claimed_by,omitempty"`
@@ -71,10 +70,11 @@ type Blocker struct {
 	Resolution string `json:"resolution,omitempty"`
 }
 
-// FullTicket is a Ticket with the details of its Blockers.
+// FullTicket is a Ticket with its body and the details of its Blockers.
 type FullTicket struct {
 	Ticket
 
+	Body     string    `json:"body,omitempty"`
 	Blockers []Blocker `json:"blockers"`
 }
 
@@ -242,10 +242,6 @@ func (s *Store) TicketList(ctx context.Context, in ListInput) (ListOutput, error
 		return ListOutput{}, err
 	}
 
-	for i := range out.Tickets {
-		out.Tickets[i].Body = ""
-	}
-
 	return out, nil
 }
 
@@ -254,7 +250,7 @@ type GetInput struct {
 	ID int64 `json:"id" jsonschema:"ticket to read"`
 }
 
-// TicketGet returns one Ticket with its Blockers' Resolutions.
+// TicketGet returns one Ticket with its body and its Blockers' Resolutions.
 func (s *Store) TicketGet(ctx context.Context, in GetInput) (FullTicket, error) {
 	var t FullTicket
 
@@ -578,6 +574,10 @@ func getFullTicket(ctx context.Context, tx *sql.Tx, id int64) (FullTicket, error
 	}
 
 	full := FullTicket{Ticket: t, Blockers: []Blocker{}}
+	if err = tx.QueryRowContext(ctx, `SELECT body FROM tickets WHERE id = ?`, id).Scan(&full.Body); err != nil {
+		return FullTicket{}, err
+	}
+
 	for _, b := range bs {
 		full.Blockers = append(full.Blockers, Blocker{b.ID, b.Title, b.State, b.Resolution})
 	}
@@ -588,7 +588,7 @@ func getFullTicket(ctx context.Context, tx *sql.Tx, id int64) (FullTicket, error
 // queryTickets returns the Tickets that match the SQL condition where, oldest first.
 func queryTickets(ctx context.Context, tx *sql.Tx, where string, args ...any) ([]Ticket, error) {
 	rows, err := tx.QueryContext(ctx, `
-		SELECT id, board, title, body, state, COALESCE(claimed_by, ''), COALESCE(resolution, ''),
+		SELECT id, board, title, state, COALESCE(claimed_by, ''), COALESCE(resolution, ''),
 			created_at, updated_at, closed_at,
 			(SELECT json_group_array(blocker_id ORDER BY blocker_id) FROM blockers WHERE ticket_id = t.id)
 		FROM `+ticketsWithState+` t WHERE `+where+` ORDER BY id`, args...)
@@ -604,7 +604,7 @@ func queryTickets(ctx context.Context, tx *sql.Tx, where string, args ...any) ([
 			t         Ticket
 			blockedBy []byte
 		)
-		if err = rows.Scan(&t.ID, &t.Board, &t.Title, &t.Body, &t.State, &t.ClaimedBy, &t.Resolution,
+		if err = rows.Scan(&t.ID, &t.Board, &t.Title, &t.State, &t.ClaimedBy, &t.Resolution,
 			&t.CreatedAt, &t.UpdatedAt, &t.ClosedAt, &blockedBy); err != nil {
 			return nil, err
 		}

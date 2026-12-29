@@ -4,7 +4,7 @@ BIN := ai-ticket
 PKG := ./cmd/ai-ticket
 
 .DEFAULT_GOAL := build
-.PHONY: help build install test race fmt vet lint check clean
+.PHONY: help build install test race fmt vet lint check license clean
 
 help: ## List the targets
 	@awk -F ':.*## ' '/^[a-z-]+:.*## /{printf "  %-10s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -33,6 +33,9 @@ lint: ## Run golangci-lint
 
 check: vet test ## Check formatting, vet and test: what to run before a commit
 	@test -z "$$(gofmt -l .)" || { echo "not formatted:"; gofmt -l .; exit 1; }
+
+license: ## Add the Apache license header to the Go files that lack it
+	find . -type f -name '*.go' -exec addlicense -c "Simone Vellei" -l apache {} +
 
 clean: ## Remove the built binary
 	rm -f $(BIN)

@@ -33,17 +33,6 @@ claude mcp add shortribs -- shortribs mcp
 
 The server uses the repo it is started in. Outside a git repo, pass a file: `shortribs mcp --db path/to/file.db`.
 
-## Run subagents in parallel
-
-The [skill](skills/shortribs/SKILL.md) teaches Claude Code to be the Coordinator: it plans the Tickets, asks for your OK, starts one subagent per Ticket in its own worktree, then merges and checks each result before it closes the Ticket. To make it available in all your projects, run this in the clone:
-
-```sh
-mkdir -p ~/.claude/skills
-ln -s "$PWD/skills/shortribs" ~/.claude/skills/shortribs
-```
-
-Then ask, for example: "Build the login page with parallel subagents, use shortribs."
-
 ## On the command line
 
 ```console

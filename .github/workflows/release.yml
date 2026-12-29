@@ -1,0 +1,46 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: write
+  # For the build attestations of the release files.
+  id-token: write
+  attestations: write
+
+jobs:
+  goreleaser:
+    name: release
+    runs-on: ubuntu-latest
+    steps:
+      # The whole history, for the list of changes since the last tag.
+      - name: Fetch Repository
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Install Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
+      - name: Run GoReleaser
+        uses: goreleaser/goreleaser-action@v7
+        with:
+          distribution: goreleaser
+          version: "~> v2"
+          args: release --clean
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # Lets anyone check that a download was built here, from this tag:
+      # gh attestation verify <file> --repo henomis/shortribs
+      - name: Attest the release files
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: |
+            dist/*.tar.gz
+            dist/*checksums.txt

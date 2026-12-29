@@ -1,0 +1,42 @@
+# How a release is built: see https://goreleaser.com
+# yaml-language-server: $schema=https://goreleaser.com/static/schema.json
+
+version: 2
+
+project_name: shortribs
+
+builds:
+  - main: ./cmd/shortribs
+    env:
+      - CGO_ENABLED=0
+    # The systems the CI tests.
+    goos:
+      - linux
+      - darwin
+    goarch:
+      - amd64
+      - arm64
+    ldflags:
+      - -s -w
+
+archives:
+  - formats: [tar.gz]
+    # The names of the system and the processor are those "uname" gives.
+    # web/install.sh downloads the archives and the checksums by these names.
+    name_template: >-
+      {{ .ProjectName }}_
+      {{- title .Os }}_
+      {{- if eq .Arch "amd64" }}x86_64
+      {{- else }}{{ .Arch }}{{ end }}
+
+changelog:
+  sort: asc
+
+release:
+  # A tag such as v0.0.3-rc.1 is published as a pre-release.
+  prerelease: auto
+  footer: >-
+
+    ---
+
+    Released by [GoReleaser](https://github.com/goreleaser/goreleaser).

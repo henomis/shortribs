@@ -109,29 +109,6 @@ formatters:
     paths:
       - ".*_test\\.go$"
 
-run:
-  timeout: 0s            # no lint timeout
-  tests: true            # lint *_test.go (per-linter exclusions still apply)
-  concurrency: 0         # auto (based on CPUs/quota)
-  issues-exit-code: 1
-  relative-path-mode: cfg
-
 issues:
   max-issues-per-linter: 0  # no cap
   max-same-issues: 0        # no cap
-  uniq-by-line: true
-  new: false
-  fix: false                # set to true to apply supported autofixes
-
-output:
-  formats:
-    text:
-      path: stdout
-      print-linter-name: true
-      print-issued-lines: true
-      colors: true
-  sort-order: [linter, severity, file]
-  show-stats: true
-
-severity:
-  default: "@linter"        # keep each linter's native severity

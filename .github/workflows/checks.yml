@@ -14,7 +14,6 @@ on:
 
 permissions:
   contents: read
-  pull-requests: read
 
 # A new push to a pull request cancels the run for the push before it.
 # Every push to main is checked.

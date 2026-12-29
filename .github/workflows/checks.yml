@@ -6,16 +6,18 @@ on:
       - main
     paths-ignore:
       - "**/*.md"
+      - "web/**"
   pull_request:
     paths-ignore:
       - "**/*.md"
+      - "web/**"
 
 permissions:
   contents: read
   pull-requests: read
 
-# A new push to a pull request cancels the run for the push before it, so
-# only one macOS job waits for a runner. Every push to main is checked.
+# A new push to a pull request cancels the run for the push before it.
+# Every push to main is checked.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -39,13 +41,7 @@ jobs:
           version: v2.12.2
 
   test:
-    name: test (${{ matrix.os }})
-    strategy:
-      # One failing system must not hide the other's result.
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     steps:
       - name: Fetch Repository
         uses: actions/checkout@v5

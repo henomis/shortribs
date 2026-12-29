@@ -261,6 +261,19 @@ func TestHelp(t *testing.T) {
 	}
 }
 
+func TestVersion(t *testing.T) {
+	bin := filepath.Join(t.TempDir(), "shortribs")
+	// As .goreleaser.yaml builds a release.
+	if out, err := exec.Command("go", "build", "-ldflags", "-X main.released=v1.2.3", "-o", bin, ".").CombinedOutput(); err != nil {
+		t.Fatalf("build: %v: %s", err, out)
+	}
+
+	out, err := exec.Command(bin, "--version").Output()
+	if err != nil || string(out) != "shortribs v1.2.3\n" {
+		t.Errorf("got %q, %v", out, err)
+	}
+}
+
 // The examples of SPEC §5, and the text output of every command.
 func TestText(t *testing.T) {
 	c := newRepo(t)

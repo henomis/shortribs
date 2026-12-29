@@ -10,7 +10,7 @@ The idea came to me while I was preparing short ribs for dinner. I wrote a [spec
 
 ## What it does
 
-- **Hands out each Ticket once.** When several agents race for one, exactly one gets it.
+- **Gives a Ticket to one agent at a time.** When several agents race for one, exactly one gets it.
 - **Keeps the order.** A Ticket can have Blockers, and becomes ready when they are all closed. Cycles are refused.
 - **Needs no server.** Every process opens the same SQLite file, `shortribs.db`, in the repo's shared git directory. All worktrees see it, and it cannot be committed.
 - **Works from anywhere:** an MCP server, a CLI and a Go library, with the same operations and rules, on the same Board at the same time.
@@ -99,6 +99,7 @@ The package is `github.com/henomis/shortribs`. To add the tools to an MCP server
 - [Specification](docs/SPEC.md): every rule and operation
 - [Glossary](GLOSSARY.md)
 - [Why a shared SQLite file and no daemon](docs/adr/0001-shared-sqlite-file-no-daemon.md)
+- [Security](SECURITY.md): what it does not protect against, and how to report a problem
 - [License](LICENSE): Apache 2.0
 
 ## Develop

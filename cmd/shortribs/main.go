@@ -25,6 +25,7 @@ import (
 	"io"
 	"os"
 	"reflect"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
@@ -90,10 +91,28 @@ var commands = []command{
 }
 
 func serveMCP(ctx context.Context, s *ticket.Store) (any, error) {
-	server := mcp.NewServer(&mcp.Implementation{Name: "shortribs"}, nil)
+	server := mcp.NewServer(&mcp.Implementation{Name: "shortribs", Version: version()}, nil)
 	mcpserver.Register(server, s)
 
 	return nil, server.Run(ctx, &mcp.StdioTransport{})
+}
+
+// released is the version of a released binary, set when it is built.
+var released string
+
+// version returns the version shortribs was built from: the tag of a release,
+// or what the Go toolchain recorded, a tag when installed with "go install"
+// and a commit otherwise.
+func version() string {
+	if released != "" {
+		return released
+	}
+
+	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" {
+		return info.Main.Version
+	}
+
+	return "(unknown)"
 }
 
 func main() {
@@ -111,6 +130,11 @@ func run(args []string) error {
 		}
 	}
 
+	if len(args) == 1 && (args[0] == "--version" || args[0] == "-version") {
+		fmt.Println("shortribs", version())
+		return nil
+	}
+
 	for _, a := range args[:min(maxWords, len(args))] {
 		if a == "help" || a == "-h" || a == "-help" || a == "--help" {
 			fmt.Print("Short-lived tickets shared by the coding agents working on one repo.\n\nCommands:\n")
@@ -120,7 +144,8 @@ func run(args []string) error {
 				fmt.Printf("  %-15s %s\n", c.name(), summary)
 			}
 
-			fmt.Print("\nRun 'shortribs <command> --help' for its arguments.\n")
+			fmt.Print("\nRun 'shortribs <command> --help' for its arguments, " +
+				"or 'shortribs --version' for the version.\n")
 
 			return nil
 		}

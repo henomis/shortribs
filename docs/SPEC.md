@@ -113,6 +113,7 @@ shortribs mcp
 - `--body -` reads the body from stdin.
 - Output is short text, or with `--json` the same structure MCP returns.
 - Errors go to stderr with a non-zero exit code.
+- `shortribs --version` prints the version. The MCP server gives the same one to its clients.
 
 ## 6. Acceptance criteria
 

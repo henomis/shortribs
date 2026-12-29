@@ -62,10 +62,10 @@ type FullTicket struct {
 }
 
 type TicketCreateInput struct {
-	Board     string  `json:"board"`
-	Title     string  `json:"title"`
-	Body      string  `json:"body,omitempty"`
-	BlockedBy []int64 `json:"blocked_by,omitempty"`
+	Board     string  `json:"board" jsonschema:"name of an existing board"`
+	Title     string  `json:"title" jsonschema:"short summary of the work"`
+	Body      string  `json:"body,omitempty" jsonschema:"markdown with everything needed to do the work, including acceptance criteria"`
+	BlockedBy []int64 `json:"blocked_by,omitempty" jsonschema:"ids of tickets on the same board that must be closed before this one can be claimed"`
 }
 
 // TicketCreate adds a Ticket to an existing Board.
@@ -103,11 +103,11 @@ func (s *Store) TicketCreate(ctx context.Context, in TicketCreateInput) (Ticket,
 
 // TicketUpdateInput changes only the fields that are set.
 type TicketUpdateInput struct {
-	ID             int64   `json:"id"`
-	Title          *string `json:"title,omitempty"`
-	Body           *string `json:"body,omitempty"`
-	AddBlockers    []int64 `json:"add_blockers,omitempty"`
-	RemoveBlockers []int64 `json:"remove_blockers,omitempty"`
+	ID             int64   `json:"id" jsonschema:"ticket to edit"`
+	Title          *string `json:"title,omitempty" jsonschema:"new title"`
+	Body           *string `json:"body,omitempty" jsonschema:"new body, replaces the whole old one"`
+	AddBlockers    []int64 `json:"add_blockers,omitempty" jsonschema:"ids of tickets on the same board that must be closed before this one can be claimed"`
+	RemoveBlockers []int64 `json:"remove_blockers,omitempty" jsonschema:"ids of tickets that must no longer block this one"`
 }
 
 // TicketUpdate edits an open Ticket. Blockers are removed before others are
@@ -161,8 +161,8 @@ func (s *Store) TicketUpdate(ctx context.Context, in TicketUpdateInput) (Ticket,
 }
 
 type TicketListInput struct {
-	Board string `json:"board"`
-	State State  `json:"state,omitempty"`
+	Board string `json:"board" jsonschema:"board name"`
+	State State  `json:"state,omitempty" jsonschema:"only tickets in this state: ready (can be claimed), blocked (waits for open blockers), claimed (an agent works on it) or closed; all if omitted"`
 }
 
 type TicketListOutput struct {
@@ -196,7 +196,7 @@ func (s *Store) TicketList(ctx context.Context, in TicketListInput) (TicketListO
 }
 
 type TicketGetInput struct {
-	ID int64 `json:"id"`
+	ID int64 `json:"id" jsonschema:"ticket to read"`
 }
 
 // TicketGet returns one Ticket with its Blockers' Resolutions.
@@ -215,9 +215,9 @@ func (s *Store) TicketGet(ctx context.Context, in TicketGetInput) (FullTicket, e
 
 // TicketClaimInput names either one Ticket or a Board to take the next Ticket from.
 type TicketClaimInput struct {
-	ID    int64  `json:"id,omitempty"`
-	Board string `json:"board,omitempty"`
-	Agent string `json:"agent"`
+	ID    int64  `json:"id,omitempty" jsonschema:"claim this ticket, which must be ready; do not pass board"`
+	Board string `json:"board,omitempty" jsonschema:"claim the oldest ready ticket of this board; do not pass id"`
+	Agent string `json:"agent" jsonschema:"your own agent name, different from every other agent's; use the same one to close the ticket"`
 }
 
 // TicketClaimOutput has no Ticket if none is ready. Counts, taken after the
@@ -294,7 +294,7 @@ func (s *Store) TicketClaim(ctx context.Context, in TicketClaimInput) (TicketCla
 }
 
 type TicketReleaseInput struct {
-	ID int64 `json:"id"`
+	ID int64 `json:"id" jsonschema:"claimed ticket to release"`
 }
 
 // TicketRelease gives up the Claim on a Ticket, whoever holds it.
@@ -321,9 +321,9 @@ func (s *Store) TicketRelease(ctx context.Context, in TicketReleaseInput) (Ticke
 }
 
 type TicketCloseInput struct {
-	ID         int64  `json:"id"`
-	Agent      string `json:"agent"`
-	Resolution string `json:"resolution"`
+	ID         int64  `json:"id" jsonschema:"ticket to close"`
+	Agent      string `json:"agent" jsonschema:"your own agent name, the same one used to claim"`
+	Resolution string `json:"resolution" jsonschema:"short note on what was done, or why nothing was needed; agents working on dependent tickets read it"`
 }
 
 // TicketCloseOutput has the closed Ticket and those that this close made ready.

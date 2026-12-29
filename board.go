@@ -24,7 +24,7 @@ type Board struct {
 }
 
 type BoardCreateInput struct {
-	Name string `json:"name"`
+	Name string `json:"name" jsonschema:"new board name: lowercase letters, digits, '.', '_' and '-', starting with a letter or digit"`
 }
 
 // BoardCreate creates an empty Board. The name must be new.
@@ -70,8 +70,8 @@ func (s *Store) BoardList(ctx context.Context, _ BoardListInput) (BoardListOutpu
 }
 
 type BoardDeleteInput struct {
-	Name  string `json:"name"`
-	Force bool   `json:"force,omitempty"`
+	Name  string `json:"name" jsonschema:"board to delete"`
+	Force bool   `json:"force,omitempty" jsonschema:"delete even if agents still hold claims on the board"`
 }
 
 type BoardDeleteOutput struct {

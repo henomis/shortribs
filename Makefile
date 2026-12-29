@@ -34,7 +34,7 @@ lint: ## Run golangci-lint
 check: vet test ## Check formatting, vet and test: what to run before a commit
 	@test -z "$$(gofmt -l .)" || { echo "not formatted:"; gofmt -l .; exit 1; }
 
-license: ## Add the Apache license header to the Go files that lack it
+license: ## Add the missing license headers, needs github.com/google/addlicense
 	find . -type f -name '*.go' -exec addlicense -c "Simone Vellei" -l apache {} +
 
 clean: ## Remove the built binary

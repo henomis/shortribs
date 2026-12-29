@@ -21,7 +21,7 @@ With Go 1.26.4 or later, from a clone of this repo:
 make install      # puts ai-ticket in GOBIN
 ```
 
-Then add the MCP server to your agent. For Claude Code:
+Then add the MCP server to your agent. For Claude Code, run this in the repo where you want to use it, not in the clone:
 
 ```sh
 claude mcp add ai-ticket -- ai-ticket mcp

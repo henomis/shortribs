@@ -126,7 +126,7 @@ When it is finished:
 
 After a context reset or in a new session, the Board and git hold the state. Check out the feature branch, find the check command in the Ticket bodies, and make sure the user's OK for commits still stands. If a merge is in progress, abort it. Then call `ticket_list`, and for each claimed Ticket:
 
-1. If `git log --grep "^Ticket <id>:" <feature branch>` finds its merge, only the close is missing: close it.
+1. If `git log --grep "^Ticket <id>:" <default branch>..<feature branch>` finds its merge, only the close is missing: close it. Do not search the whole history: ids start at 1 in every clone, so an older commit can have the same id.
 2. If its Implementer is still running, wait for it.
 3. If the branch named in `claimed_by` has finished work that meets the acceptance criteria, treat it as DONE.
 4. Otherwise treat it as died.

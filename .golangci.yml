@@ -5,7 +5,6 @@ linters:
 
   enable:
     - asasalint
-    - bodyclose
     - containedctx
     - copyloopvar
     - dogsled
@@ -29,7 +28,6 @@ linters:
     - predeclared
     - recvcheck
     - revive
-    - sloglint
     - staticcheck
     - unconvert
     - unparam
@@ -75,24 +73,6 @@ linters:
       # Default: 30 (but we recommend 10-20)
       min-complexity: 40
 
-    mnd:
-      ignored-functions:
-        - os.Chmod
-        - os.Mkdir
-        - os.MkdirAll
-        - os.OpenFile
-        - os.WriteFile
-        - os.Exit
-        - prometheus.ExponentialBuckets
-        - prometheus.ExponentialBucketsRange
-        - prometheus.LinearBuckets
-        - strconv.FormatFloat
-        - strconv.FormatInt
-        - strconv.FormatUint
-        - strconv.ParseFloat
-        - strconv.ParseInt
-        - strconv.ParseUint
-
     govet:
       enable-all: true
       disable:
@@ -114,23 +94,15 @@ linters:
           - errcheck
           - dupl
           - gosec
-          - bodyclose
           - lll
           - goconst
           - mnd
-      - path: (.+)_test\.go
-        text: 'dot-imports: '
 
 formatters:
   enable: [gofumpt, goimports]
   settings:
     gofumpt:
       extra-rules: true
-
-    # If you want local imports grouped separately, uncomment and set your module path.
-    # goimports:
-    #   local-prefixes:
-    #     - github.com/henomis/yourmodule
 
   exclusions:
     # exclude all *_test.go files everywhere

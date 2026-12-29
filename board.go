@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"regexp"
+	"strings"
 )
 
 var boardName = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*$`)
@@ -56,33 +57,78 @@ type BoardListOutput struct {
 
 // BoardList returns all Boards, sorted by name.
 func (s *Store) BoardList(ctx context.Context, _ BoardListInput) (BoardListOutput, error) {
-	out := BoardListOutput{Boards: []Board{}}
+	var out BoardListOutput
 	err := s.tx(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `
-			SELECT b.name,
-				count(*) FILTER (WHERE t.state = 'ready'),
-				count(*) FILTER (WHERE t.state = 'blocked'),
-				count(*) FILTER (WHERE t.state = 'claimed'),
-				count(*) FILTER (WHERE t.state = 'closed')
-			FROM boards b LEFT JOIN `+ticketsWithState+` t ON t.board = b.name
-			GROUP BY b.name ORDER BY b.name`)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var b Board
-			if err := rows.Scan(&b.Name, &b.Counts.Ready, &b.Counts.Blocked, &b.Counts.Claimed, &b.Counts.Closed); err != nil {
-				return err
-			}
-			out.Boards = append(out.Boards, b)
-		}
-		return rows.Err()
+		var err error
+		out.Boards, err = queryBoards(ctx, tx, `true`)
+		return err
 	})
 	if err != nil {
 		return BoardListOutput{}, err
 	}
 	return out, nil
+}
+
+type BoardDeleteInput struct {
+	Name  string `json:"name"`
+	Force bool   `json:"force,omitempty"`
+}
+
+type BoardDeleteOutput struct {
+	Name string `json:"name"`
+}
+
+// BoardDelete permanently deletes a Board and all its Tickets. An agent must
+// ask a human, and get a yes for this Board, before calling it. It is refused
+// while the Board has Claims, unless Force is set.
+func (s *Store) BoardDelete(ctx context.Context, in BoardDeleteInput) (BoardDeleteOutput, error) {
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		if err := requireBoard(ctx, tx, in.Name); err != nil {
+			return err
+		}
+		claimed, err := queryTickets(ctx, tx, `board = ? AND state = 'claimed'`, in.Name)
+		if err != nil {
+			return err
+		}
+		if len(claimed) > 0 && !in.Force {
+			var claims []string
+			for _, t := range claimed {
+				claims = append(claims, fmt.Sprintf("ticket %d by %q", t.ID, t.ClaimedBy))
+			}
+			return fmt.Errorf("board %q has claims, use force to delete it anyway: %s", in.Name, strings.Join(claims, ", "))
+		}
+		_, err = tx.ExecContext(ctx, `DELETE FROM boards WHERE name = ?`, in.Name)
+		return err
+	})
+	if err != nil {
+		return BoardDeleteOutput{}, err
+	}
+	return BoardDeleteOutput{in.Name}, nil
+}
+
+// queryBoards returns the Boards that match the SQL condition where, sorted by name.
+func queryBoards(ctx context.Context, tx *sql.Tx, where string, args ...any) ([]Board, error) {
+	rows, err := tx.QueryContext(ctx, `
+		SELECT b.name,
+			count(*) FILTER (WHERE t.state = 'ready'),
+			count(*) FILTER (WHERE t.state = 'blocked'),
+			count(*) FILTER (WHERE t.state = 'claimed'),
+			count(*) FILTER (WHERE t.state = 'closed')
+		FROM boards b LEFT JOIN `+ticketsWithState+` t ON t.board = b.name
+		WHERE `+where+` GROUP BY b.name ORDER BY b.name`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	bs := []Board{}
+	for rows.Next() {
+		var b Board
+		if err := rows.Scan(&b.Name, &b.Counts.Ready, &b.Counts.Blocked, &b.Counts.Claimed, &b.Counts.Closed); err != nil {
+			return nil, err
+		}
+		bs = append(bs, b)
+	}
+	return bs, rows.Err()
 }
 
 func boardExists(ctx context.Context, tx *sql.Tx, name string) (exists bool, err error) {

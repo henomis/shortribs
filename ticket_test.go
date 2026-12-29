@@ -10,41 +10,42 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
 
 // TestMain lets tests re-execute this binary as a separate agent process.
 func TestMain(m *testing.M) {
-	if os.Getenv("AI_TICKET_TEST_CHILD") == "" {
+	name := os.Getenv("AI_TICKET_TEST_CHILD")
+	if name == "" {
 		os.Exit(m.Run())
 	}
-	if err := addBlockersChild(os.Args[1], os.Args[2]); err != nil {
+	if err := runChild(name, os.Args[1], os.Args[2]); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 }
 
-func openTest(t *testing.T, path string) *Store {
+func openTest(t *testing.T, path string, boards ...string) *Store {
 	t.Helper()
 	s, err := Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { s.Close() })
-	return s
-}
-
-func newStore(t *testing.T, boards ...string) *Store {
-	t.Helper()
-	// The odd name checks that the path is escaped in the SQLite URI.
-	s := openTest(t, filepath.Join(t.TempDir(), "a ?#%41.db"))
 	for _, b := range boards {
 		if _, err := s.BoardCreate(t.Context(), BoardCreateInput{b}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	return s
+}
+
+func newStore(t *testing.T, boards ...string) *Store {
+	t.Helper()
+	// The odd name checks that the path is escaped in the SQLite URI.
+	return openTest(t, filepath.Join(t.TempDir(), "a ?#%41.db"), boards...)
 }
 
 func create(t *testing.T, s *Store, board string, blockedBy ...int64) int64 {
@@ -65,11 +66,20 @@ func get(t *testing.T, s *Store, id int64) FullTicket {
 	return tk
 }
 
-func exec1(t *testing.T, s *Store, query string, args ...any) {
+func claim(t *testing.T, s *Store, id int64, agent string) {
 	t.Helper()
-	if _, err := s.db.Exec(query, args...); err != nil {
+	if _, err := s.TicketClaim(t.Context(), TicketClaimInput{ID: id, Agent: agent}); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func closeTicket(t *testing.T, s *Store, id int64, agent string) TicketCloseOutput {
+	t.Helper()
+	out, err := s.TicketClose(t.Context(), TicketCloseInput{id, agent, "done"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
 }
 
 func wantErr(t *testing.T, err error, text string) {
@@ -89,13 +99,12 @@ func TestBoardCreate(t *testing.T) {
 	wantErr(t, err, "already exists")
 }
 
-// Closing and claiming are simulated in SQL until those operations exist.
 func TestStates(t *testing.T) {
 	s := newStore(t, "a", "empty")
 	closed, claimed := create(t, s, "a"), create(t, s, "a")
 	ready, blocked := create(t, s, "a", closed), create(t, s, "a", closed, claimed)
-	exec1(t, s, `UPDATE tickets SET closed_at = created_at, resolution = 'done' WHERE id = ?`, closed)
-	exec1(t, s, `UPDATE tickets SET claimed_by = 'impl-1' WHERE id = ?`, claimed)
+	closeTicket(t, s, closed, "impl-1")
+	claim(t, s, claimed, "impl-1")
 
 	for state, id := range map[State]int64{Closed: closed, Claimed: claimed, Ready: ready, Blocked: blocked} {
 		out, err := s.TicketList(t.Context(), TicketListInput{"a", state})
@@ -123,7 +132,7 @@ func TestStates(t *testing.T) {
 	if got.Body != "b" || !reflect.DeepEqual(got.Blockers, wantBlockers) {
 		t.Errorf("get: %+v; want blockers %+v", got, wantBlockers)
 	}
-	if c := get(t, s, closed); c.ClosedAt == nil || !c.ClosedAt.Equal(c.CreatedAt) || c.CreatedAt.IsZero() {
+	if c := get(t, s, closed); c.ClosedAt == nil || !c.ClosedAt.After(c.CreatedAt) || c.CreatedAt.IsZero() {
 		t.Errorf("timestamps: %+v", c)
 	}
 
@@ -193,64 +202,122 @@ func TestCyclesRefused(t *testing.T) {
 	}
 }
 
+// SPEC §6.10
 func TestIDsNotReused(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "x.db")
-	s := openTest(t, path)
-	if _, err := s.BoardCreate(t.Context(), BoardCreateInput{"a"}); err != nil {
-		t.Fatal(err)
-	}
+	s := openTest(t, path, "a")
 	create(t, s, "a")
 	last := create(t, s, "a")
-	exec1(t, s, `DELETE FROM boards`)
-	s = openTest(t, path)
-	if _, err := s.BoardCreate(t.Context(), BoardCreateInput{"a"}); err != nil {
+	if _, err := s.BoardDelete(t.Context(), BoardDeleteInput{Name: "a"}); err != nil {
 		t.Fatal(err)
 	}
+	s = openTest(t, path, "a")
 	if id := create(t, s, "a"); id <= last {
 		t.Errorf("id %d reused, last was %d", id, last)
 	}
 }
 
-func addBlockersChild(path, input string) error {
-	var in TicketUpdateInput
-	if err := json.Unmarshal([]byte(input), &in); err != nil {
-		return err
-	}
-	io.Copy(io.Discard, os.Stdin) // wait until the parent has started every process
+// children are the bodies of the separate agent processes. What they print is
+// returned by runChildren.
+var children = map[string]func(s *Store, arg string) error{
+	"add-blockers": func(s *Store, arg string) error {
+		var in TicketUpdateInput
+		if err := json.Unmarshal([]byte(arg), &in); err != nil {
+			return err
+		}
+		for _, b := range in.AddBlockers {
+			if _, err := s.TicketUpdate(context.Background(), TicketUpdateInput{ID: in.ID, AddBlockers: []int64{b}}); err != nil {
+				return err
+			}
+		}
+		return nil
+	},
+	"claim-first": func(s *Store, agent string) error {
+		_, err := s.TicketClaim(context.Background(), TicketClaimInput{ID: 1, Agent: agent})
+		if err == nil {
+			fmt.Println(agent)
+		} else if !strings.Contains(err.Error(), "is claimed by") {
+			return err
+		}
+		return nil
+	},
+	"drain": func(s *Store, agent string) error {
+		for {
+			out, err := s.TicketClaim(context.Background(), TicketClaimInput{Board: "a", Agent: agent})
+			if err != nil || out.Ticket == nil {
+				return err
+			}
+			fmt.Println(out.Ticket.ID)
+			if _, err := s.TicketClose(context.Background(), TicketCloseInput{out.Ticket.ID, agent, "done"}); err != nil {
+				return err
+			}
+		}
+	},
+}
+
+func runChild(name, path, arg string) error {
 	s, err := Open(path)
 	if err != nil {
 		return err
 	}
 	defer s.Close()
-	for _, b := range in.AddBlockers {
-		if _, err := s.TicketUpdate(context.Background(), TicketUpdateInput{ID: in.ID, AddBlockers: []int64{b}}); err != nil {
-			return err
-		}
-	}
-	return nil
+	io.Copy(io.Discard, os.Stdin) // wait until the parent has started every process
+	return children[name](s, arg)
 }
 
-// SPEC §6.2
-func TestConcurrentBlockersFromProcesses(t *testing.T) {
-	const processes, perProcess = 8, 10
-	path := filepath.Join(t.TempDir(), "x.db")
-	s := openTest(t, path)
-	if _, err := s.BoardCreate(t.Context(), BoardCreateInput{"a"}); err != nil {
-		t.Fatal(err)
-	}
-	target := create(t, s, "a")
+// runChildren runs one process per arg, all at once, and returns the words they printed.
+func runChildren(t *testing.T, name, path string, args ...string) []string {
+	t.Helper()
 	start, release, err := os.Pipe()
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer start.Close()
 	defer release.Close()
-
-	var want []int64
 	var cmds []*exec.Cmd
-	for range processes {
+	for _, arg := range args {
+		cmd := exec.CommandContext(t.Context(), os.Args[0], path, arg)
+		cmd.Env = append(os.Environ(), "AI_TICKET_TEST_CHILD="+name)
+		cmd.Stdin, cmd.Stdout, cmd.Stderr = start, new(bytes.Buffer), new(bytes.Buffer)
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		cmds = append(cmds, cmd)
+	}
+	release.Close()
+	var words []string
+	for _, cmd := range cmds {
+		if err := cmd.Wait(); err != nil {
+			t.Errorf("child: %v: %s", err, cmd.Stderr)
+		}
+		words = append(words, strings.Fields(cmd.Stdout.(*bytes.Buffer).String())...)
+	}
+	return words
+}
+
+var agents = []string{"impl-1", "impl-2", "impl-3", "impl-4", "impl-5", "impl-6", "impl-7", "impl-8"}
+
+// SPEC §6.1
+func TestOneClaimWinsAcrossProcesses(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "x.db")
+	s := openTest(t, path, "a")
+	id := create(t, s, "a")
+	winners := runChildren(t, "claim-first", path, agents...)
+	if holder := get(t, s, id).ClaimedBy; len(winners) != 1 || winners[0] != holder {
+		t.Errorf("winners %v, holder %q", winners, holder)
+	}
+}
+
+// SPEC §6.2
+func TestConcurrentBlockersFromProcesses(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "x.db")
+	s := openTest(t, path, "a")
+	target := create(t, s, "a")
+	var want []int64
+	var args []string
+	for range 8 {
 		in := TicketUpdateInput{ID: target}
-		for range perProcess {
+		for range 10 {
 			in.AddBlockers = append(in.AddBlockers, create(t, s, "a"))
 		}
 		want = append(want, in.AddBlockers...)
@@ -258,22 +325,200 @@ func TestConcurrentBlockersFromProcesses(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		cmd := exec.CommandContext(t.Context(), os.Args[0], path, string(arg))
-		cmd.Env = append(os.Environ(), "AI_TICKET_TEST_CHILD=1")
-		cmd.Stdin, cmd.Stderr = start, new(bytes.Buffer)
-		if err := cmd.Start(); err != nil {
-			t.Fatal(err)
-		}
-		cmds = append(cmds, cmd)
+		args = append(args, string(arg))
 	}
-	release.Close()
-	for _, cmd := range cmds {
-		if err := cmd.Wait(); err != nil {
-			t.Errorf("child: %v: %s", err, cmd.Stderr)
-		}
-	}
+	runChildren(t, "add-blockers", path, args...)
 	if got := get(t, s, target).BlockedBy; !reflect.DeepEqual(got, want) {
 		t.Errorf("got blockers %v, want %v", got, want)
+	}
+}
+
+// SPEC §6.3
+func TestDrainAcrossProcesses(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "x.db")
+	s := openTest(t, path, "a")
+	var want []string
+	for i := range 60 {
+		var blockedBy []int64
+		if i%3 == 2 { // some Tickets only become ready while the processes run
+			blockedBy = []int64{int64(i)}
+		}
+		want = append(want, fmt.Sprint(create(t, s, "a", blockedBy...)))
+	}
+	got := runChildren(t, "drain", path, agents...)
+	slices.Sort(got)
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Errorf("handed out %v, want %v", got, want)
+	}
+	out, err := s.TicketClaim(t.Context(), TicketClaimInput{Board: "a", Agent: "x"})
+	if err != nil || out.Ticket != nil || out.Counts != (Counts{Closed: 60}) {
+		t.Errorf("claim on a finished board: %+v, %v", out, err)
+	}
+}
+
+// SPEC §4.1-6, §6.8
+func TestClaim(t *testing.T) {
+	s := newStore(t, "a", "b")
+	for in, text := range map[TicketClaimInput]string{
+		{Board: "a", Agent: " "}:        "agent is required",
+		{Agent: "x"}:                    "either id or board",
+		{ID: 1, Board: "a", Agent: "x"}: "either id or board",
+		{ID: 99, Agent: "x"}:            "ticket 99 not found",
+		{Board: "nope", Agent: "x"}:     "not found",
+	} {
+		_, err := s.TicketClaim(t.Context(), in)
+		wantErr(t, err, text)
+	}
+
+	// The oldest Ticket is blocked, so the next one is handed out first.
+	oldest, two, three := create(t, s, "a"), create(t, s, "a"), create(t, s, "a")
+	other := create(t, s, "b")
+	if _, err := s.TicketUpdate(t.Context(), TicketUpdateInput{ID: oldest, AddBlockers: []int64{two}}); err != nil {
+		t.Fatal(err)
+	}
+	out, err := s.TicketClaim(t.Context(), TicketClaimInput{Board: "a", Agent: "x"})
+	if err != nil || out.Ticket == nil || out.Ticket.ID != two || out.Ticket.State != Claimed ||
+		out.Ticket.ClaimedBy != "x" || out.Ticket.Body != "b" || out.Counts != (Counts{Ready: 1, Blocked: 1, Claimed: 1}) {
+		t.Fatalf("claim: %+v, %v", out, err)
+	}
+
+	for _, in := range []TicketClaimInput{{Board: "a", Agent: "x"}, {ID: three, Agent: "x"}, {ID: two, Agent: "x"}} {
+		_, err := s.TicketClaim(t.Context(), in)
+		wantErr(t, err, fmt.Sprintf("already holds ticket %d", two))
+	}
+	out, err = s.TicketClaim(t.Context(), TicketClaimInput{Board: "b", Agent: "x"})
+	if err != nil || out.Ticket == nil || out.Ticket.ID != other || out.Counts != (Counts{Claimed: 1}) {
+		t.Fatalf("claim on another board: %+v, %v", out, err)
+	}
+
+	_, err = s.TicketClaim(t.Context(), TicketClaimInput{ID: two, Agent: "y"})
+	wantErr(t, err, `claimed by "x"`)
+	_, err = s.TicketClaim(t.Context(), TicketClaimInput{ID: oldest, Agent: "y"})
+	wantErr(t, err, fmt.Sprintf("blocked by open tickets [%d]", two))
+	claim(t, s, three, "y")
+	out, err = s.TicketClaim(t.Context(), TicketClaimInput{Board: "a", Agent: "z"})
+	if err != nil || out.Ticket != nil || out.Counts != (Counts{Blocked: 1, Claimed: 2}) {
+		t.Errorf("claim with nothing ready: %+v, %v", out, err)
+	}
+
+	closeTicket(t, s, three, "y")
+	_, err = s.TicketClaim(t.Context(), TicketClaimInput{ID: three, Agent: "y"})
+	wantErr(t, err, "already closed")
+}
+
+// SPEC §4.7
+func TestRelease(t *testing.T) {
+	s := newStore(t, "a")
+	id := create(t, s, "a")
+	_, err := s.TicketRelease(t.Context(), TicketReleaseInput{id})
+	wantErr(t, err, "not claimed")
+	_, err = s.TicketRelease(t.Context(), TicketReleaseInput{99})
+	wantErr(t, err, "not found")
+	claim(t, s, id, "x")
+	got, err := s.TicketRelease(t.Context(), TicketReleaseInput{id})
+	if err != nil || got.State != Ready || got.ClaimedBy != "" {
+		t.Errorf("release: %+v, %v", got, err)
+	}
+	claim(t, s, id, "y")
+}
+
+// SPEC §4.9, §6.5
+func TestOpenBlockerReleasesClaim(t *testing.T) {
+	s := newStore(t, "a")
+	id, closed, open := create(t, s, "a"), create(t, s, "a"), create(t, s, "a")
+	closeTicket(t, s, closed, "x")
+	claim(t, s, id, "x")
+	got, err := s.TicketUpdate(t.Context(), TicketUpdateInput{ID: id, AddBlockers: []int64{closed}})
+	if err != nil || got.State != Claimed || got.ClaimedBy != "x" {
+		t.Errorf("a closed blocker must not release the claim: %+v, %v", got, err)
+	}
+	got, err = s.TicketUpdate(t.Context(), TicketUpdateInput{ID: id, AddBlockers: []int64{open}})
+	if err != nil || got.State != Blocked || got.ClaimedBy != "" {
+		t.Errorf("an open blocker must release the claim: %+v, %v", got, err)
+	}
+	closeTicket(t, s, open, "x")
+	if got := get(t, s, id); got.State != Ready {
+		t.Errorf("after closing the blocker: %+v", got)
+	}
+}
+
+// SPEC §4.11-17, §6.6, §6.7
+func TestClose(t *testing.T) {
+	s := newStore(t, "a")
+	one, two := create(t, s, "a"), create(t, s, "a")
+	dependent, both := create(t, s, "a", one), create(t, s, "a", one, two)
+	create(t, s, "a") // ready all along, so never reported
+	claim(t, s, one, "x")
+	for in, text := range map[TicketCloseInput]string{
+		{one, "x", " "}:     "resolution is required",
+		{one, "", "done"}:   "agent is required",
+		{one, "y", "done"}:  `claimed by "x"`,
+		{both, "x", "done"}: fmt.Sprintf("blocked by open tickets [%d %d]", one, two),
+		{99, "x", "done"}:   "not found",
+	} {
+		_, err := s.TicketClose(t.Context(), in)
+		wantErr(t, err, text)
+	}
+	if got := get(t, s, one); got.State != Claimed {
+		t.Errorf("a refused close changed the ticket: %+v", got)
+	}
+
+	readyIDs := func(out TicketCloseOutput) (ids []int64) {
+		for _, tk := range out.NowReady {
+			ids = append(ids, tk.ID)
+		}
+		return ids
+	}
+	out := closeTicket(t, s, one, "x")
+	if out.Ticket.State != Closed || out.Ticket.Resolution != "done" || out.Ticket.ClosedAt == nil || out.Ticket.ClaimedBy != "" ||
+		!slices.Equal(readyIDs(out), []int64{dependent}) {
+		t.Errorf("close: %+v", out)
+	}
+	if out := closeTicket(t, s, two, "y"); !slices.Equal(readyIDs(out), []int64{both}) { // ready, without a Claim
+		t.Errorf("close: %+v", out)
+	}
+	if out := closeTicket(t, s, both, "y"); out.NowReady == nil || len(out.NowReady) != 0 {
+		t.Errorf("close: %+v", out)
+	}
+	_, err := s.TicketClose(t.Context(), TicketCloseInput{one, "x", "again"})
+	wantErr(t, err, "already closed")
+	claim(t, s, dependent, "x") // closing ended x's Claim
+}
+
+// SPEC §4.20, §4.21, §6.9
+func TestBoardDelete(t *testing.T) {
+	s := newStore(t, "a", "b")
+	one, two, other := create(t, s, "a"), create(t, s, "a"), create(t, s, "b")
+	create(t, s, "a", one)
+	claim(t, s, one, "x")
+	claim(t, s, two, "y")
+	_, err := s.BoardDelete(t.Context(), BoardDeleteInput{Name: "nope"})
+	wantErr(t, err, "not found")
+	_, err = s.BoardDelete(t.Context(), BoardDeleteInput{Name: "a"})
+	wantErr(t, err, fmt.Sprintf(`ticket %d by "x", ticket %d by "y"`, one, two))
+	get(t, s, one)
+
+	out, err := s.BoardDelete(t.Context(), BoardDeleteInput{"a", true})
+	if err != nil || out.Name != "a" {
+		t.Fatalf("delete: %+v, %v", out, err)
+	}
+	_, err = s.TicketGet(t.Context(), TicketGetInput{one})
+	wantErr(t, err, "not found")
+	closeTicket(t, s, other, "x")
+	if _, err := s.BoardDelete(t.Context(), BoardDeleteInput{Name: "b"}); err != nil {
+		t.Errorf("delete without claims: %v", err)
+	}
+}
+
+// SPEC §6.13
+func TestNoMCPDependency(t *testing.T) {
+	out, err := exec.Command("go", "list", "-deps", ".").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(out), "modelcontextprotocol") {
+		t.Error("the library depends on the MCP SDK")
 	}
 }
 

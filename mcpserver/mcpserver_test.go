@@ -18,46 +18,57 @@ type args = map[string]any
 
 func connect(t *testing.T) *mcp.ClientSession {
 	t.Helper()
+
 	store, err := ticket.Open(filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	t.Cleanup(func() { store.Close() })
+
 	server := mcp.NewServer(&mcp.Implementation{Name: "test"}, nil)
 	Register(server, store)
 
 	clientEnd, serverEnd := mcp.NewInMemoryTransports()
-	if _, err := server.Connect(t.Context(), serverEnd, nil); err != nil {
+	if _, err = server.Connect(t.Context(), serverEnd, nil); err != nil {
 		t.Fatal(err)
 	}
+
 	session, err := mcp.NewClient(&mcp.Implementation{Name: "test"}, nil).Connect(t.Context(), clientEnd, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	t.Cleanup(func() { session.Close() })
+
 	return session
 }
 
 // text calls a tool and returns its text content, which must be an error if wantErr.
 func text(t *testing.T, s *mcp.ClientSession, wantErr bool, tool string, in args) string {
 	t.Helper()
+
 	res, err := s.CallTool(t.Context(), &mcp.CallToolParams{Name: tool, Arguments: in})
 	if err != nil {
 		t.Fatalf("%s: %v", tool, err)
 	}
+
 	got := res.Content[0].(*mcp.TextContent).Text
 	if res.IsError != wantErr {
 		t.Fatalf("%s: IsError = %v: %s", tool, res.IsError, got)
 	}
+
 	return got
 }
 
 func call[Out any](t *testing.T, s *mcp.ClientSession, tool string, in args) Out {
 	t.Helper()
+
 	var out Out
 	if err := json.Unmarshal([]byte(text(t, s, false, tool, in)), &out); err != nil {
 		t.Fatalf("%s: %v", tool, err)
 	}
+
 	return out
 }
 
@@ -75,40 +86,51 @@ func TestTools(t *testing.T) {
 		"ticket_release": "id*",
 		"ticket_close":   "agent* id* resolution*",
 	}
+
 	res, err := connect(t).ListTools(t.Context(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	got := map[string]string{}
+
 	for _, tool := range res.Tools {
 		if tool.Description == "" {
 			t.Errorf("%s has no description", tool.Name)
 		}
+
 		if tool.Name == "board_delete" && !strings.Contains(tool.Description, "ask a human, and get a yes for this specific board") {
 			t.Errorf("board_delete does not require a human's yes: %s", tool.Description)
 		}
+
 		var schema struct {
 			Properties map[string]struct{ Description string }
 			Required   []string
 		}
-		data, err := json.Marshal(tool.InputSchema)
-		if err != nil {
-			t.Fatal(err)
+
+		data, jsonErr := json.Marshal(tool.InputSchema)
+		if jsonErr != nil {
+			t.Fatal(jsonErr)
 		}
-		if err := json.Unmarshal(data, &schema); err != nil {
-			t.Fatal(err)
+
+		if jsonErr = json.Unmarshal(data, &schema); jsonErr != nil {
+			t.Fatal(jsonErr)
 		}
+
 		fields := slices.Sorted(maps.Keys(schema.Properties))
 		for i, name := range fields {
 			if schema.Properties[name].Description == "" {
 				t.Errorf("%s: field %s has no description", tool.Name, name)
 			}
+
 			if slices.Contains(schema.Required, name) {
 				fields[i] += "*"
 			}
 		}
+
 		got[tool.Name] = strings.Join(fields, " ")
 	}
+
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got  %v\nwant %v", got, want)
 	}
@@ -119,7 +141,9 @@ func TestEveryTool(t *testing.T) {
 	if b := call[ticket.Board](t, s, "board_create", args{"name": "b"}); b.Name != "b" {
 		t.Errorf("board_create: %+v", b)
 	}
+
 	first := call[ticket.Ticket](t, s, "ticket_create", args{"board": "b", "title": "first", "body": "do it"})
+
 	second := call[ticket.Ticket](t, s, "ticket_create", args{"board": "b", "title": "second", "blocked_by": []int64{first.ID}})
 	if first.State != ticket.Ready || second.State != ticket.Blocked {
 		t.Errorf("ticket_create: %+v, %+v", first, second)
@@ -129,9 +153,10 @@ func TestEveryTool(t *testing.T) {
 	if up.Title != "renamed" || up.State != ticket.Ready {
 		t.Errorf("ticket_update: %+v", up)
 	}
+
 	call[ticket.Ticket](t, s, "ticket_update", args{"id": second.ID, "add_blockers": []int64{first.ID}})
 
-	c := call[ticket.TicketClaimOutput](t, s, "ticket_claim", args{"board": "b", "agent": "a"})
+	c := call[ticket.ClaimOutput](t, s, "ticket_claim", args{"board": "b", "agent": "a"})
 	if c.Ticket == nil || c.Ticket.ID != first.ID || c.Ticket.Body != "do it" || c.Counts != (ticket.Counts{Blocked: 1, Claimed: 1}) {
 		t.Errorf("ticket_claim by board: %+v", c)
 	}
@@ -140,17 +165,22 @@ func TestEveryTool(t *testing.T) {
 	if !strings.Contains(none, `"ticket":null`) || !strings.Contains(none, `"blocked":1`) || !strings.Contains(none, `"claimed":1`) {
 		t.Errorf("ticket_claim with nothing ready: %s", none)
 	}
+
 	if r := call[ticket.Ticket](t, s, "ticket_release", args{"id": first.ID}); r.State != ticket.Ready {
 		t.Errorf("ticket_release: %+v", r)
 	}
-	if c := call[ticket.TicketClaimOutput](t, s, "ticket_claim", args{"id": first.ID, "agent": "a"}); c.Ticket == nil || c.Ticket.ClaimedBy != "a" {
+
+	if c = call[ticket.ClaimOutput](t, s, "ticket_claim", args{"id": first.ID, "agent": "a"}); c.Ticket == nil || c.Ticket.ClaimedBy != "a" {
 		t.Errorf("ticket_claim by id: %+v", c)
 	}
+
 	raw := text(t, s, false, "ticket_close", args{"id": first.ID, "agent": "a", "resolution": "did it"})
-	var done ticket.TicketCloseOutput
+
+	var done ticket.CloseOutput
 	if err := json.Unmarshal([]byte(raw), &done); err != nil {
 		t.Fatal(err)
 	}
+
 	if !strings.Contains(raw, `"now_ready":[`) || done.Ticket.ClosedAt == nil || len(done.NowReady) != 1 || done.NowReady[0].ID != second.ID {
 		t.Errorf("ticket_close: %s", raw)
 	}
@@ -159,17 +189,21 @@ func TestEveryTool(t *testing.T) {
 	if full.ID != second.ID || len(full.Blockers) != 1 || full.Blockers[0].Resolution != "did it" {
 		t.Errorf("ticket_get: %+v", full)
 	}
-	l := call[ticket.TicketListOutput](t, s, "ticket_list", args{"board": "b", "state": "ready"})
+
+	l := call[ticket.ListOutput](t, s, "ticket_list", args{"board": "b", "state": "ready"})
 	if len(l.Tickets) != 1 || l.Tickets[0].ID != second.ID {
 		t.Errorf("ticket_list: %+v", l)
 	}
+
 	boards := call[ticket.BoardListOutput](t, s, "board_list", nil)
 	if want := []ticket.Board{{Name: "b", Counts: ticket.Counts{Ready: 1, Closed: 1}}}; !reflect.DeepEqual(boards.Boards, want) {
 		t.Errorf("board_list: %+v", boards)
 	}
+
 	if d := call[ticket.BoardDeleteOutput](t, s, "board_delete", args{"name": "b"}); d.Name != "b" {
 		t.Errorf("board_delete: %+v", d)
 	}
+
 	if got := text(t, s, false, "board_list", nil); got != `{"boards":[]}` {
 		t.Errorf("board_list when empty: %s", got)
 	}

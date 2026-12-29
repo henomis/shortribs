@@ -21,6 +21,12 @@ import (
 	"github.com/henomis/ai-ticket/mcpserver"
 )
 
+const (
+	mcpCommand = "mcp"
+	bodyField  = "body"
+	maxWords   = 2 // in the name of a command
+)
+
 type command struct {
 	tool string // MCP tool name, the command has spaces instead of underscores
 	help string
@@ -30,35 +36,50 @@ type command struct {
 
 func op[In, Out any](tool, help string, method func(*ticket.Store, context.Context, In) (Out, error)) command {
 	in := new(In)
+
 	return command{tool, help, in, func(ctx context.Context, s *ticket.Store) (any, error) {
 		return method(s, ctx, *in)
 	}}
 }
 
 var commands = []command{
-	op("board_create", "Create an empty board: the set of tickets for one feature.", (*ticket.Store).BoardCreate),
-	op("board_list", "List all boards with their number of tickets in each state.", (*ticket.Store).BoardList),
+	op("board_create", "Create an empty board: the set of tickets for one feature.",
+		(*ticket.Store).BoardCreate),
+	op("board_list", "List all boards with their number of tickets in each state.",
+		(*ticket.Store).BoardList),
 	op("board_delete", "Permanently delete a board and all its tickets.\n"+
 		"An agent MUST ask a human, and get a yes for this specific board, before running this.\n"+
-		"Refused while agents hold claims on the board, unless --force is given.", (*ticket.Store).BoardDelete),
-	op("ticket_create", "Add a ticket, a unit of work that one agent can carry out, to a board.", (*ticket.Store).TicketCreate),
+		"Refused while agents hold claims on the board, unless --force is given.",
+		(*ticket.Store).BoardDelete),
+	op("ticket_create", "Add a ticket, a unit of work that one agent can carry out, to a board.",
+		(*ticket.Store).TicketCreate),
 	op("ticket_update", "Edit a ticket that is not closed. Only the given fields change.\n"+
-		"Adding a blocker that is still open to a claimed ticket releases its claim.", (*ticket.Store).TicketUpdate),
-	op("ticket_list", "List the tickets of a board, oldest first, without their bodies.", (*ticket.Store).TicketList),
-	op("ticket_get", "Show one ticket in full, with the state and resolution of each ticket that blocks it.", (*ticket.Store).TicketGet),
-	op("ticket_claim", "Claim a ticket before working on it, so that no other agent takes it. Pass either id or --board.\n"+
+		"Adding a blocker that is still open to a claimed ticket releases its claim.",
+		(*ticket.Store).TicketUpdate),
+	op("ticket_list", "List the tickets of a board, oldest first, without their bodies.",
+		(*ticket.Store).TicketList),
+	op("ticket_get", "Show one ticket in full, with the state and resolution of each ticket that blocks it.",
+		(*ticket.Store).TicketGet),
+	op("ticket_claim", "Claim a ticket before working on it, so that no other agent takes it. "+
+		"Pass either id or --board.\n"+
 		"An agent can hold one claim per board. If the board has no ready ticket, only its counts are shown:\n"+
-		"it is finished if ready, blocked and claimed are all 0, otherwise other agents are still working.", (*ticket.Store).TicketClaim),
+		"it is finished if ready, blocked and claimed are all 0, otherwise other agents are still working.",
+		(*ticket.Store).TicketClaim),
 	op("ticket_release", "Give up the claim on a ticket without closing it, so that another agent can claim it.\n"+
-		"Release another agent's claim only if that agent is dead: claims never expire.", (*ticket.Store).TicketRelease),
+		"Release another agent's claim only if that agent is dead: claims never expire.",
+		(*ticket.Store).TicketRelease),
 	op("ticket_close", "Close a ticket for good when its work is done or not needed. There is no reopen.\n"+
 		"It must be claimed by the agent, or be ready. If a blocked ticket is not needed, remove its blockers first.\n"+
-		"Closing unblocks dependent tickets, whatever the resolution says. Shows the tickets this made ready.", (*ticket.Store).TicketClose),
-	{"mcp", "Serve all the other commands as MCP tools over stdio.", &struct{}{}, func(ctx context.Context, s *ticket.Store) (any, error) {
-		server := mcp.NewServer(&mcp.Implementation{Name: "ai-ticket"}, nil)
-		mcpserver.Register(server, s)
-		return nil, server.Run(ctx, &mcp.StdioTransport{})
-	}},
+		"Closing unblocks dependent tickets, whatever the resolution says. Shows the tickets this made ready.",
+		(*ticket.Store).TicketClose),
+	{mcpCommand, "Serve all the other commands as MCP tools over stdio.", &struct{}{}, serveMCP},
+}
+
+func serveMCP(ctx context.Context, s *ticket.Store) (any, error) {
+	server := mcp.NewServer(&mcp.Implementation{Name: "ai-ticket"}, nil)
+	mcpserver.Register(server, s)
+
+	return nil, server.Run(ctx, &mcp.StdioTransport{})
 }
 
 func main() {
@@ -75,17 +96,22 @@ func run(args []string) error {
 			return c.exec(args[len(words):])
 		}
 	}
-	for _, a := range args[:min(2, len(args))] {
+
+	for _, a := range args[:min(maxWords, len(args))] {
 		if a == "help" || a == "-h" || a == "-help" || a == "--help" {
 			fmt.Print("Short-lived tickets shared by the coding agents working on one repo.\n\nCommands:\n")
+
 			for _, c := range commands {
 				summary, _, _ := strings.Cut(c.help, "\n")
 				fmt.Printf("  %-15s %s\n", c.name(), summary)
 			}
+
 			fmt.Print("\nRun 'ai-ticket <command> --help' for its arguments.\n")
+
 			return nil
 		}
 	}
+
 	return fmt.Errorf("unknown command %q, run 'ai-ticket --help' for the list", strings.Join(args, " "))
 }
 
@@ -96,23 +122,28 @@ func (c command) name() string { return strings.ReplaceAll(c.tool, "_", " ") }
 func (c command) fields() (flags, positional *flag.FlagSet, required []string) {
 	flags = flag.NewFlagSet(c.tool, flag.ContinueOnError)
 	positional = flag.NewFlagSet(c.tool, flag.ContinueOnError)
+
 	in := reflect.ValueOf(c.in).Elem()
 	for i := range in.NumField() {
 		tag := in.Type().Field(i).Tag
 		name, omitempty, _ := strings.Cut(tag.Get("json"), ",")
 		name = strings.ReplaceAll(name, "_", "-")
 		usage := tag.Get("jsonschema")
+
 		if omitempty == "" {
 			required = append(required, name)
 			usage += " (required)"
 		}
-		if name == "body" {
+
+		if name == bodyField {
 			usage += `; "-" reads it from stdin`
 		}
+
 		fs := flags
 		if name == "id" || name == "name" {
 			fs = positional
 		}
+
 		switch p := in.Field(i).Addr().Interface().(type) {
 		case *bool:
 			fs.BoolVar(p, name, false, usage)
@@ -129,8 +160,10 @@ func (c command) fields() (flags, positional *flag.FlagSet, required []string) {
 					if err != nil {
 						return err
 					}
+
 					*p = append(*p, n)
 				}
+
 				return nil
 			})
 		case *string:
@@ -142,6 +175,7 @@ func (c command) fields() (flags, positional *flag.FlagSet, required []string) {
 			fs.Func(name, usage, func(s string) error {
 				s, err := text(name, s)
 				*p = &s
+
 				return err
 			})
 		case *ticket.State:
@@ -153,14 +187,17 @@ func (c command) fields() (flags, positional *flag.FlagSet, required []string) {
 			panic(fmt.Sprintf("%s: no flag for a field of type %T", c.tool, p))
 		}
 	}
+
 	return flags, positional, required
 }
 
 func text(name, value string) (string, error) {
-	if name != "body" || value != "-" {
+	if name != bodyField || value != "-" {
 		return value, nil
 	}
+
 	data, err := io.ReadAll(os.Stdin)
+
 	return string(data), err
 }
 
@@ -168,8 +205,9 @@ func (c command) exec(args []string) error {
 	flags, positional, required := c.fields()
 	flags.SetOutput(io.Discard) // main prints the error
 	db := flags.String("db", "", "database `file` (default ai-ticket.db in the git directory shared by all worktrees)")
+
 	asJSON := new(bool)
-	if c.tool != "mcp" {
+	if c.tool != mcpCommand {
 		flags.BoolVar(asJSON, "json", false, "print the same JSON structure that the MCP tool returns")
 	}
 
@@ -183,27 +221,37 @@ func (c command) exec(args []string) error {
 		} else if err != nil {
 			return fmt.Errorf("%w, run 'ai-ticket %s --help'", err, c.name())
 		}
+
 		if flags.NArg() == 0 {
 			break
 		}
+
 		arg := flags.Arg(0)
 		args = flags.Args()[1:]
+
 		var free *flag.Flag
+
 		positional.VisitAll(func(f *flag.Flag) { free = f })
+
 		if free == nil || given[free.Name] {
 			return fmt.Errorf("unexpected argument %q, run 'ai-ticket %s --help'", arg, c.name())
 		}
+
 		if err := positional.Set(free.Name, arg); err != nil {
 			return fmt.Errorf("invalid %s %q: %w", free.Name, arg, err)
 		}
+
 		positional.Visit(mark)
 	}
+
 	flags.Visit(mark)
+
 	for _, name := range required {
 		if !given[name] {
 			if positional.Lookup(name) == nil {
 				name = "--" + name
 			}
+
 			return fmt.Errorf("%s is required, run 'ai-ticket %s --help'", name, c.name())
 		}
 	}
@@ -213,21 +261,27 @@ func (c command) exec(args []string) error {
 		if err != nil {
 			return fmt.Errorf("%w (use --db)", err)
 		}
+
 		*db = path
 	}
+
 	store, err := ticket.Open(*db)
 	if err != nil {
 		return err
 	}
-	defer store.Close()
+	defer func() { _ = store.Close() }()
+
 	out, err := c.run(context.Background(), store)
 	if err != nil || out == nil {
 		return err
 	}
+
 	if *asJSON {
 		return json.NewEncoder(os.Stdout).Encode(out)
 	}
+
 	_, err = fmt.Print(format(out))
+
 	return err
 }
 

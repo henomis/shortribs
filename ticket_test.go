@@ -21,6 +21,7 @@ func TestMain(m *testing.M) {
 	if name == "" {
 		os.Exit(m.Run())
 	}
+
 	if err := runChild(name, os.Args[1], os.Args[2]); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
@@ -29,16 +30,20 @@ func TestMain(m *testing.M) {
 
 func openTest(t *testing.T, path string, boards ...string) *Store {
 	t.Helper()
+
 	s, err := Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	t.Cleanup(func() { s.Close() })
+
 	for _, b := range boards {
-		if _, err := s.BoardCreate(t.Context(), BoardCreateInput{b}); err != nil {
+		if _, err = s.BoardCreate(t.Context(), BoardCreateInput{b}); err != nil {
 			t.Fatal(err)
 		}
 	}
+
 	return s
 }
 
@@ -50,40 +55,48 @@ func newStore(t *testing.T, boards ...string) *Store {
 
 func create(t *testing.T, s *Store, board string, blockedBy ...int64) int64 {
 	t.Helper()
-	tk, err := s.TicketCreate(t.Context(), TicketCreateInput{Board: board, Title: "t", Body: "b", BlockedBy: blockedBy})
+
+	tk, err := s.TicketCreate(t.Context(), CreateInput{Board: board, Title: "t", Body: "b", BlockedBy: blockedBy})
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	return tk.ID
 }
 
 func get(t *testing.T, s *Store, id int64) FullTicket {
 	t.Helper()
-	tk, err := s.TicketGet(t.Context(), TicketGetInput{id})
+
+	tk, err := s.TicketGet(t.Context(), GetInput{id})
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	return tk
 }
 
 func claim(t *testing.T, s *Store, id int64, agent string) {
 	t.Helper()
-	if _, err := s.TicketClaim(t.Context(), TicketClaimInput{ID: id, Agent: agent}); err != nil {
+
+	if _, err := s.TicketClaim(t.Context(), ClaimInput{ID: id, Agent: agent}); err != nil {
 		t.Fatal(err)
 	}
 }
 
-func closeTicket(t *testing.T, s *Store, id int64, agent string) TicketCloseOutput {
+func closeTicket(t *testing.T, s *Store, id int64, agent string) CloseOutput {
 	t.Helper()
-	out, err := s.TicketClose(t.Context(), TicketCloseInput{id, agent, "done"})
+
+	out, err := s.TicketClose(t.Context(), CloseInput{id, agent, "done"})
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	return out
 }
 
 func wantErr(t *testing.T, err error, text string) {
 	t.Helper()
+
 	if err == nil || !strings.Contains(err.Error(), text) {
 		t.Fatalf("got error %v, want one containing %q", err, text)
 	}
@@ -95,6 +108,7 @@ func TestBoardCreate(t *testing.T) {
 		_, err := s.BoardCreate(t.Context(), BoardCreateInput{name})
 		wantErr(t, err, "invalid board name")
 	}
+
 	_, err := s.BoardCreate(t.Context(), BoardCreateInput{"login-page"})
 	wantErr(t, err, "already exists")
 }
@@ -107,72 +121,81 @@ func TestStates(t *testing.T) {
 	claim(t, s, claimed, "impl-1")
 
 	for state, id := range map[State]int64{Closed: closed, Claimed: claimed, Ready: ready, Blocked: blocked} {
-		out, err := s.TicketList(t.Context(), TicketListInput{"a", state})
+		out, err := s.TicketList(t.Context(), ListInput{"a", state})
 		if err != nil || len(out.Tickets) != 1 || out.Tickets[0].ID != id || out.Tickets[0].State != state {
 			t.Errorf("list %s: %+v, %v; want ticket %d", state, out, err, id)
 		}
 	}
-	all, err := s.TicketList(t.Context(), TicketListInput{Board: "a"})
+
+	all, err := s.TicketList(t.Context(), ListInput{Board: "a"})
 	if err != nil || len(all.Tickets) != 4 || all.Tickets[0].Body != "" {
 		t.Errorf("list all: %+v, %v", all, err)
 	}
-	_, err = s.TicketList(t.Context(), TicketListInput{"a", "open"})
+
+	_, err = s.TicketList(t.Context(), ListInput{"a", "open"})
 	wantErr(t, err, "invalid state")
-	_, err = s.TicketList(t.Context(), TicketListInput{Board: "nope"})
+	_, err = s.TicketList(t.Context(), ListInput{Board: "nope"})
 	wantErr(t, err, "not found")
 
 	boards, err := s.BoardList(t.Context(), BoardListInput{})
+
 	want := []Board{{"a", Counts{1, 1, 1, 1}}, {"empty", Counts{}}}
 	if err != nil || !reflect.DeepEqual(boards.Boards, want) {
 		t.Errorf("boards: %+v, %v; want %+v", boards.Boards, err, want)
 	}
 
 	got := get(t, s, blocked)
+
 	wantBlockers := []Blocker{{closed, "t", Closed, "done"}, {claimed, "t", Claimed, ""}}
 	if got.Body != "b" || !reflect.DeepEqual(got.Blockers, wantBlockers) {
 		t.Errorf("get: %+v; want blockers %+v", got, wantBlockers)
 	}
+
 	if c := get(t, s, closed); c.ClosedAt == nil || !c.ClosedAt.After(c.CreatedAt) || c.CreatedAt.IsZero() {
 		t.Errorf("timestamps: %+v", c)
 	}
 
 	title := "x"
-	_, err = s.TicketUpdate(t.Context(), TicketUpdateInput{ID: closed, Title: &title})
+	_, err = s.TicketUpdate(t.Context(), UpdateInput{ID: closed, Title: &title})
 	wantErr(t, err, "closed")
 }
 
 func TestCreateAndUpdate(t *testing.T) {
 	s := newStore(t, "a", "b")
-	_, err := s.TicketCreate(t.Context(), TicketCreateInput{Board: "a", Title: " "})
+	_, err := s.TicketCreate(t.Context(), CreateInput{Board: "a", Title: " "})
 	wantErr(t, err, "title is required")
-	_, err = s.TicketCreate(t.Context(), TicketCreateInput{Board: "nope", Title: "t"})
+	_, err = s.TicketCreate(t.Context(), CreateInput{Board: "nope", Title: "t"})
 	wantErr(t, err, "not found")
 
 	one, two, other := create(t, s, "a"), create(t, s, "a"), create(t, s, "b")
-	_, err = s.TicketCreate(t.Context(), TicketCreateInput{Board: "a", Title: "t", BlockedBy: []int64{one, other}})
+	_, err = s.TicketCreate(t.Context(), CreateInput{Board: "a", Title: "t", BlockedBy: []int64{one, other}})
 	wantErr(t, err, "on board")
-	_, err = s.TicketCreate(t.Context(), TicketCreateInput{Board: "a", Title: "t", BlockedBy: []int64{99}})
+	_, err = s.TicketCreate(t.Context(), CreateInput{Board: "a", Title: "t", BlockedBy: []int64{99}})
 	wantErr(t, err, "ticket 99 not found")
-	if all, _ := s.TicketList(t.Context(), TicketListInput{Board: "a"}); len(all.Tickets) != 2 {
+
+	if all, _ := s.TicketList(t.Context(), ListInput{Board: "a"}); len(all.Tickets) != 2 {
 		t.Errorf("a refused create left a ticket behind: %+v", all)
 	}
 
 	title, empty := "new", ""
 	before := get(t, s, two)
-	got, err := s.TicketUpdate(t.Context(), TicketUpdateInput{ID: two, Title: &title, AddBlockers: []int64{one, one}})
+
+	got, err := s.TicketUpdate(t.Context(), UpdateInput{ID: two, Title: &title, AddBlockers: []int64{one, one}})
 	if err != nil || got.Title != "new" || got.Body != "b" || !reflect.DeepEqual(got.BlockedBy, []int64{one}) ||
 		!got.UpdatedAt.After(before.UpdatedAt) || !got.CreatedAt.Equal(before.CreatedAt) {
 		t.Errorf("update: %+v, %v", got, err)
 	}
-	got, err = s.TicketUpdate(t.Context(), TicketUpdateInput{ID: two, Body: &empty, RemoveBlockers: []int64{one}})
+
+	got, err = s.TicketUpdate(t.Context(), UpdateInput{ID: two, Body: &empty, RemoveBlockers: []int64{one}})
 	if err != nil || got.Title != "new" || got.Body != "" || got.BlockedBy == nil || len(got.BlockedBy) != 0 {
 		t.Errorf("update: %+v, %v", got, err)
 	}
-	_, err = s.TicketUpdate(t.Context(), TicketUpdateInput{ID: two, Title: &empty})
+
+	_, err = s.TicketUpdate(t.Context(), UpdateInput{ID: two, Title: &empty})
 	wantErr(t, err, "title is required")
-	_, err = s.TicketUpdate(t.Context(), TicketUpdateInput{ID: two, AddBlockers: []int64{other}})
+	_, err = s.TicketUpdate(t.Context(), UpdateInput{ID: two, AddBlockers: []int64{other}})
 	wantErr(t, err, "on board")
-	_, err = s.TicketUpdate(t.Context(), TicketUpdateInput{ID: 99})
+	_, err = s.TicketUpdate(t.Context(), UpdateInput{ID: 99})
 	wantErr(t, err, "not found")
 }
 
@@ -187,16 +210,20 @@ func TestCyclesRefused(t *testing.T) {
 		for _, id := range []int64{one, two, three, free} {
 			g = append(g, get(t, s, id).BlockedBy)
 		}
+
 		return g
 	}
 	before := graph()
+
 	for _, blocker := range []int64{one, two, three} {
 		// The valid Blocker "free" must be rolled back with the refused one.
-		_, err := s.TicketUpdate(t.Context(), TicketUpdateInput{ID: one, AddBlockers: []int64{free, blocker}})
+		_, err := s.TicketUpdate(t.Context(), UpdateInput{ID: one, AddBlockers: []int64{free, blocker}})
 		wantErr(t, err, "cycle")
 	}
-	_, err := s.TicketCreate(t.Context(), TicketCreateInput{Board: "a", Title: "t", BlockedBy: []int64{free + 1}})
+
+	_, err := s.TicketCreate(t.Context(), CreateInput{Board: "a", Title: "t", BlockedBy: []int64{free + 1}})
 	wantErr(t, err, "cycle")
+
 	if after := graph(); !reflect.DeepEqual(before, after) {
 		t.Errorf("graph changed from %v to %v", before, after)
 	}
@@ -207,10 +234,12 @@ func TestIDsNotReused(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "x.db")
 	s := openTest(t, path, "a")
 	create(t, s, "a")
+
 	last := create(t, s, "a")
 	if _, err := s.BoardDelete(t.Context(), BoardDeleteInput{Name: "a"}); err != nil {
 		t.Fatal(err)
 	}
+
 	s = openTest(t, path, "a")
 	if id := create(t, s, "a"); id <= last {
 		t.Errorf("id %d reused, last was %d", id, last)
@@ -221,34 +250,39 @@ func TestIDsNotReused(t *testing.T) {
 // returned by runChildren.
 var children = map[string]func(s *Store, arg string) error{
 	"add-blockers": func(s *Store, arg string) error {
-		var in TicketUpdateInput
+		var in UpdateInput
 		if err := json.Unmarshal([]byte(arg), &in); err != nil {
 			return err
 		}
+
 		for _, b := range in.AddBlockers {
-			if _, err := s.TicketUpdate(context.Background(), TicketUpdateInput{ID: in.ID, AddBlockers: []int64{b}}); err != nil {
+			if _, err := s.TicketUpdate(context.Background(), UpdateInput{ID: in.ID, AddBlockers: []int64{b}}); err != nil {
 				return err
 			}
 		}
+
 		return nil
 	},
 	"claim-first": func(s *Store, agent string) error {
-		_, err := s.TicketClaim(context.Background(), TicketClaimInput{ID: 1, Agent: agent})
+		_, err := s.TicketClaim(context.Background(), ClaimInput{ID: 1, Agent: agent})
 		if err == nil {
 			fmt.Println(agent)
 		} else if !strings.Contains(err.Error(), "is claimed by") {
 			return err
 		}
+
 		return nil
 	},
 	"drain": func(s *Store, agent string) error {
 		for {
-			out, err := s.TicketClaim(context.Background(), TicketClaimInput{Board: "a", Agent: agent})
+			out, err := s.TicketClaim(context.Background(), ClaimInput{Board: "a", Agent: agent})
 			if err != nil || out.Ticket == nil {
 				return err
 			}
+
 			fmt.Println(out.Ticket.ID)
-			if _, err := s.TicketClose(context.Background(), TicketCloseInput{out.Ticket.ID, agent, "done"}); err != nil {
+
+			if _, err = s.TicketClose(context.Background(), CloseInput{out.Ticket.ID, agent, "done"}); err != nil {
 				return err
 			}
 		}
@@ -261,37 +295,50 @@ func runChild(name, path, arg string) error {
 		return err
 	}
 	defer s.Close()
+
 	io.Copy(io.Discard, os.Stdin) // wait until the parent has started every process
+
 	return children[name](s, arg)
 }
 
 // runChildren runs one process per arg, all at once, and returns the words they printed.
 func runChildren(t *testing.T, name, path string, args ...string) []string {
 	t.Helper()
+
 	start, release, err := os.Pipe()
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer start.Close()
 	defer release.Close()
-	var cmds []*exec.Cmd
+
+	cmds := make([]*exec.Cmd, 0, len(args))
+
 	for _, arg := range args {
 		cmd := exec.CommandContext(t.Context(), os.Args[0], path, arg)
+
 		cmd.Env = append(os.Environ(), "AI_TICKET_TEST_CHILD="+name)
+
 		cmd.Stdin, cmd.Stdout, cmd.Stderr = start, new(bytes.Buffer), new(bytes.Buffer)
-		if err := cmd.Start(); err != nil {
+		if err = cmd.Start(); err != nil {
 			t.Fatal(err)
 		}
+
 		cmds = append(cmds, cmd)
 	}
+
 	release.Close()
-	var words []string
+
+	words := make([]string, 0, len(cmds))
+
 	for _, cmd := range cmds {
-		if err := cmd.Wait(); err != nil {
+		if err = cmd.Wait(); err != nil {
 			t.Errorf("child: %v: %s", err, cmd.Stderr)
 		}
+
 		words = append(words, strings.Fields(cmd.Stdout.(*bytes.Buffer).String())...)
 	}
+
 	return words
 }
 
@@ -302,6 +349,7 @@ func TestOneClaimWinsAcrossProcesses(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "x.db")
 	s := openTest(t, path, "a")
 	id := create(t, s, "a")
+
 	winners := runChildren(t, "claim-first", path, agents...)
 	if holder := get(t, s, id).ClaimedBy; len(winners) != 1 || winners[0] != holder {
 		t.Errorf("winners %v, holder %q", winners, holder)
@@ -313,21 +361,30 @@ func TestConcurrentBlockersFromProcesses(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "x.db")
 	s := openTest(t, path, "a")
 	target := create(t, s, "a")
-	var want []int64
-	var args []string
-	for range 8 {
-		in := TicketUpdateInput{ID: target}
-		for range 10 {
+
+	const processes, each = 8, 10
+
+	want := make([]int64, 0, processes*each)
+	args := make([]string, 0, processes)
+
+	for range processes {
+		in := UpdateInput{ID: target}
+		for range each {
 			in.AddBlockers = append(in.AddBlockers, create(t, s, "a"))
 		}
+
 		want = append(want, in.AddBlockers...)
+
 		arg, err := json.Marshal(in)
 		if err != nil {
 			t.Fatal(err)
 		}
+
 		args = append(args, string(arg))
 	}
+
 	runChildren(t, "add-blockers", path, args...)
+
 	if got := get(t, s, target).BlockedBy; !reflect.DeepEqual(got, want) {
 		t.Errorf("got blockers %v, want %v", got, want)
 	}
@@ -337,21 +394,27 @@ func TestConcurrentBlockersFromProcesses(t *testing.T) {
 func TestDrainAcrossProcesses(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "x.db")
 	s := openTest(t, path, "a")
-	var want []string
-	for i := range 60 {
+
+	want := make([]string, 0, 60)
+
+	for i := range cap(want) {
 		var blockedBy []int64
 		if i%3 == 2 { // some Tickets only become ready while the processes run
 			blockedBy = []int64{int64(i)}
 		}
+
 		want = append(want, fmt.Sprint(create(t, s, "a", blockedBy...)))
 	}
+
 	got := runChildren(t, "drain", path, agents...)
 	slices.Sort(got)
 	slices.Sort(want)
+
 	if !slices.Equal(got, want) {
 		t.Errorf("handed out %v, want %v", got, want)
 	}
-	out, err := s.TicketClaim(t.Context(), TicketClaimInput{Board: "a", Agent: "x"})
+
+	out, err := s.TicketClaim(t.Context(), ClaimInput{Board: "a", Agent: "x"})
 	if err != nil || out.Ticket != nil || out.Counts != (Counts{Closed: 60}) {
 		t.Errorf("claim on a finished board: %+v, %v", out, err)
 	}
@@ -360,7 +423,7 @@ func TestDrainAcrossProcesses(t *testing.T) {
 // SPEC §4.1-6, §6.8
 func TestClaim(t *testing.T) {
 	s := newStore(t, "a", "b")
-	for in, text := range map[TicketClaimInput]string{
+	for in, text := range map[ClaimInput]string{
 		{Board: "a", Agent: " "}:        "agent is required",
 		{Agent: "x"}:                    "either id or board",
 		{ID: 1, Board: "a", Agent: "x"}: "either id or board",
@@ -373,37 +436,41 @@ func TestClaim(t *testing.T) {
 
 	// The oldest Ticket is blocked, so the next one is handed out first.
 	oldest, two, three := create(t, s, "a"), create(t, s, "a"), create(t, s, "a")
+
 	other := create(t, s, "b")
-	if _, err := s.TicketUpdate(t.Context(), TicketUpdateInput{ID: oldest, AddBlockers: []int64{two}}); err != nil {
+	if _, err := s.TicketUpdate(t.Context(), UpdateInput{ID: oldest, AddBlockers: []int64{two}}); err != nil {
 		t.Fatal(err)
 	}
-	out, err := s.TicketClaim(t.Context(), TicketClaimInput{Board: "a", Agent: "x"})
+
+	out, err := s.TicketClaim(t.Context(), ClaimInput{Board: "a", Agent: "x"})
 	if err != nil || out.Ticket == nil || out.Ticket.ID != two || out.Ticket.State != Claimed ||
 		out.Ticket.ClaimedBy != "x" || out.Ticket.Body != "b" || out.Counts != (Counts{Ready: 1, Blocked: 1, Claimed: 1}) {
 		t.Fatalf("claim: %+v, %v", out, err)
 	}
 
-	for _, in := range []TicketClaimInput{{Board: "a", Agent: "x"}, {ID: three, Agent: "x"}, {ID: two, Agent: "x"}} {
-		_, err := s.TicketClaim(t.Context(), in)
+	for _, in := range []ClaimInput{{Board: "a", Agent: "x"}, {ID: three, Agent: "x"}, {ID: two, Agent: "x"}} {
+		_, err = s.TicketClaim(t.Context(), in)
 		wantErr(t, err, fmt.Sprintf("already holds ticket %d", two))
 	}
-	out, err = s.TicketClaim(t.Context(), TicketClaimInput{Board: "b", Agent: "x"})
+
+	out, err = s.TicketClaim(t.Context(), ClaimInput{Board: "b", Agent: "x"})
 	if err != nil || out.Ticket == nil || out.Ticket.ID != other || out.Counts != (Counts{Claimed: 1}) {
 		t.Fatalf("claim on another board: %+v, %v", out, err)
 	}
 
-	_, err = s.TicketClaim(t.Context(), TicketClaimInput{ID: two, Agent: "y"})
+	_, err = s.TicketClaim(t.Context(), ClaimInput{ID: two, Agent: "y"})
 	wantErr(t, err, `claimed by "x"`)
-	_, err = s.TicketClaim(t.Context(), TicketClaimInput{ID: oldest, Agent: "y"})
+	_, err = s.TicketClaim(t.Context(), ClaimInput{ID: oldest, Agent: "y"})
 	wantErr(t, err, fmt.Sprintf("blocked by open tickets [%d]", two))
 	claim(t, s, three, "y")
-	out, err = s.TicketClaim(t.Context(), TicketClaimInput{Board: "a", Agent: "z"})
+
+	out, err = s.TicketClaim(t.Context(), ClaimInput{Board: "a", Agent: "z"})
 	if err != nil || out.Ticket != nil || out.Counts != (Counts{Blocked: 1, Claimed: 2}) {
 		t.Errorf("claim with nothing ready: %+v, %v", out, err)
 	}
 
 	closeTicket(t, s, three, "y")
-	_, err = s.TicketClaim(t.Context(), TicketClaimInput{ID: three, Agent: "y"})
+	_, err = s.TicketClaim(t.Context(), ClaimInput{ID: three, Agent: "y"})
 	wantErr(t, err, "already closed")
 }
 
@@ -411,15 +478,17 @@ func TestClaim(t *testing.T) {
 func TestRelease(t *testing.T) {
 	s := newStore(t, "a")
 	id := create(t, s, "a")
-	_, err := s.TicketRelease(t.Context(), TicketReleaseInput{id})
+	_, err := s.TicketRelease(t.Context(), ReleaseInput{id})
 	wantErr(t, err, "not claimed")
-	_, err = s.TicketRelease(t.Context(), TicketReleaseInput{99})
+	_, err = s.TicketRelease(t.Context(), ReleaseInput{99})
 	wantErr(t, err, "not found")
 	claim(t, s, id, "x")
-	got, err := s.TicketRelease(t.Context(), TicketReleaseInput{id})
+
+	got, err := s.TicketRelease(t.Context(), ReleaseInput{id})
 	if err != nil || got.State != Ready || got.ClaimedBy != "" {
 		t.Errorf("release: %+v, %v", got, err)
 	}
+
 	claim(t, s, id, "y")
 }
 
@@ -429,15 +498,19 @@ func TestOpenBlockerReleasesClaim(t *testing.T) {
 	id, closed, open := create(t, s, "a"), create(t, s, "a"), create(t, s, "a")
 	closeTicket(t, s, closed, "x")
 	claim(t, s, id, "x")
-	got, err := s.TicketUpdate(t.Context(), TicketUpdateInput{ID: id, AddBlockers: []int64{closed}})
+
+	got, err := s.TicketUpdate(t.Context(), UpdateInput{ID: id, AddBlockers: []int64{closed}})
 	if err != nil || got.State != Claimed || got.ClaimedBy != "x" {
 		t.Errorf("a closed blocker must not release the claim: %+v, %v", got, err)
 	}
-	got, err = s.TicketUpdate(t.Context(), TicketUpdateInput{ID: id, AddBlockers: []int64{open}})
+
+	got, err = s.TicketUpdate(t.Context(), UpdateInput{ID: id, AddBlockers: []int64{open}})
 	if err != nil || got.State != Blocked || got.ClaimedBy != "" {
 		t.Errorf("an open blocker must release the claim: %+v, %v", got, err)
 	}
+
 	closeTicket(t, s, open, "x")
+
 	if got := get(t, s, id); got.State != Ready {
 		t.Errorf("after closing the blocker: %+v", got)
 	}
@@ -450,7 +523,8 @@ func TestClose(t *testing.T) {
 	dependent, both := create(t, s, "a", one), create(t, s, "a", one, two)
 	create(t, s, "a") // ready all along, so never reported
 	claim(t, s, one, "x")
-	for in, text := range map[TicketCloseInput]string{
+
+	for in, text := range map[CloseInput]string{
 		{one, "x", " "}:     "resolution is required",
 		{one, "", "done"}:   "agent is required",
 		{one, "y", "done"}:  `claimed by "x"`,
@@ -460,28 +534,34 @@ func TestClose(t *testing.T) {
 		_, err := s.TicketClose(t.Context(), in)
 		wantErr(t, err, text)
 	}
+
 	if got := get(t, s, one); got.State != Claimed {
 		t.Errorf("a refused close changed the ticket: %+v", got)
 	}
 
-	readyIDs := func(out TicketCloseOutput) (ids []int64) {
+	readyIDs := func(out CloseOutput) (ids []int64) {
 		for _, tk := range out.NowReady {
 			ids = append(ids, tk.ID)
 		}
+
 		return ids
 	}
+
 	out := closeTicket(t, s, one, "x")
 	if out.Ticket.State != Closed || out.Ticket.Resolution != "done" || out.Ticket.ClosedAt == nil || out.Ticket.ClaimedBy != "" ||
 		!slices.Equal(readyIDs(out), []int64{dependent}) {
 		t.Errorf("close: %+v", out)
 	}
-	if out := closeTicket(t, s, two, "y"); !slices.Equal(readyIDs(out), []int64{both}) { // ready, without a Claim
+
+	if out = closeTicket(t, s, two, "y"); !slices.Equal(readyIDs(out), []int64{both}) { // ready, without a Claim
 		t.Errorf("close: %+v", out)
 	}
-	if out := closeTicket(t, s, both, "y"); out.NowReady == nil || len(out.NowReady) != 0 {
+
+	if out = closeTicket(t, s, both, "y"); out.NowReady == nil || len(out.NowReady) != 0 {
 		t.Errorf("close: %+v", out)
 	}
-	_, err := s.TicketClose(t.Context(), TicketCloseInput{one, "x", "again"})
+
+	_, err := s.TicketClose(t.Context(), CloseInput{one, "x", "again"})
 	wantErr(t, err, "already closed")
 	claim(t, s, dependent, "x") // closing ended x's Claim
 }
@@ -503,10 +583,12 @@ func TestBoardDelete(t *testing.T) {
 	if err != nil || out.Name != "a" {
 		t.Fatalf("delete: %+v, %v", out, err)
 	}
-	_, err = s.TicketGet(t.Context(), TicketGetInput{one})
+
+	_, err = s.TicketGet(t.Context(), GetInput{one})
 	wantErr(t, err, "not found")
 	closeTicket(t, s, other, "x")
-	if _, err := s.BoardDelete(t.Context(), BoardDeleteInput{Name: "b"}); err != nil {
+
+	if _, err = s.BoardDelete(t.Context(), BoardDeleteInput{Name: "b"}); err != nil {
 		t.Errorf("delete without claims: %v", err)
 	}
 }
@@ -517,6 +599,7 @@ func TestNoMCPDependency(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if strings.Contains(string(out), "modelcontextprotocol") {
 		t.Error("the library depends on the MCP SDK")
 	}
@@ -527,13 +610,16 @@ func TestDefaultPath(t *testing.T) {
 		t.Setenv(v, "") // restored after the test
 		os.Unsetenv(v)
 	}
+
 	dir, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	t.Setenv("GIT_CEILING_DIRECTORIES", dir)
 	t.Chdir(dir)
-	if path, err := DefaultPath(); err == nil {
+
+	if path, pathErr := DefaultPath(); pathErr == nil {
 		t.Errorf("got %s outside a repo, want an error", path)
 	}
 
@@ -543,18 +629,21 @@ func TestDefaultPath(t *testing.T) {
 		{"-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "x"},
 		{"-C", repo, "worktree", "add", "-q", worktree},
 	} {
-		if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
-			t.Fatalf("git %v: %v: %s", args, err, out)
+		if out, gitErr := exec.Command("git", args...).CombinedOutput(); gitErr != nil {
+			t.Fatalf("git %v: %v: %s", args, gitErr, out)
 		}
 	}
+
 	sub := filepath.Join(repo, "sub")
-	if err := os.Mkdir(sub, 0o755); err != nil {
+	if err = os.Mkdir(sub, 0o755); err != nil {
 		t.Fatal(err)
 	}
+
 	for _, d := range []string{repo, sub, worktree} {
 		t.Chdir(d)
-		if got, err := DefaultPath(); err != nil || got != filepath.Join(repo, ".git", "ai-ticket.db") {
-			t.Errorf("in %s: got %s, %v", d, got, err)
+
+		if got, pathErr := DefaultPath(); pathErr != nil || got != filepath.Join(repo, ".git", "ai-ticket.db") {
+			t.Errorf("in %s: got %s, %v", d, got, pathErr)
 		}
 	}
 }

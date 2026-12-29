@@ -23,12 +23,14 @@ func format(out any) string {
 		if out.ClaimedBy != "" {
 			s += " by " + oneLine(out.ClaimedBy)
 		}
+
 		s += "] " + oneLine(out.Title)
 		if len(out.BlockedBy) > 0 {
 			s += " (blockers: " + strings.Trim(fmt.Sprint(out.BlockedBy), "[]") + ")"
 		}
+
 		return s + "\n"
-	case ticket.TicketListOutput:
+	case ticket.ListOutput:
 		return list(out.Tickets, "no tickets\n")
 	case ticket.FullTicket:
 		s := format(out.Ticket) + "board: " + out.Board + "\n"
@@ -37,23 +39,29 @@ func format(out any) string {
 			if b.Resolution != "" {
 				s += ": " + oneLine(b.Resolution)
 			}
+
 			s += "\n"
 		}
+
 		if out.Resolution != "" {
 			s += "resolution: " + out.Resolution + "\n"
 		}
+
 		if out.Body != "" {
 			s += "\n" + strings.TrimSuffix(out.Body, "\n") + "\n"
 		}
+
 		return s
-	case ticket.TicketClaimOutput:
+	case ticket.ClaimOutput:
 		if out.Ticket == nil {
 			return "no ticket is ready\ncounts: " + format(out.Counts)
 		}
+
 		return "counts: " + format(out.Counts) + format(*out.Ticket)
-	case ticket.TicketCloseOutput:
+	case ticket.CloseOutput:
 		return format(out.Ticket) + "now ready:\n" + list(out.NowReady, "no tickets\n")
 	}
+
 	panic(fmt.Sprintf("no text format for %T", out))
 }
 
@@ -64,9 +72,11 @@ func list[T any](items []T, empty string) string {
 	if len(items) == 0 {
 		return empty
 	}
+
 	var s strings.Builder
 	for _, item := range items {
 		s.WriteString(format(item))
 	}
+
 	return s.String()
 }

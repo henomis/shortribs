@@ -18,11 +18,15 @@ type Counts struct {
 	Closed  int `json:"closed"`
 }
 
+// Board is the set of Tickets for one feature.
 type Board struct {
 	Name   string `json:"name"`
 	Counts Counts `json:"counts"`
 }
 
+// BoardCreateInput has the name of the new Board.
+//
+//nolint:lll // a struct tag cannot be split
 type BoardCreateInput struct {
 	Name string `json:"name" jsonschema:"new board name: lowercase letters, digits, '.', '_' and '-', starting with a letter or digit"`
 }
@@ -30,27 +34,35 @@ type BoardCreateInput struct {
 // BoardCreate creates an empty Board. The name must be new.
 func (s *Store) BoardCreate(ctx context.Context, in BoardCreateInput) (Board, error) {
 	if !boardName.MatchString(in.Name) {
-		return Board{}, fmt.Errorf("invalid board name %q: use lowercase letters, digits, '.', '_' and '-', starting with a letter or digit", in.Name)
+		return Board{}, fmt.Errorf("invalid board name %q: use lowercase letters, digits, '.', '_' and '-', "+
+			"starting with a letter or digit", in.Name)
 	}
+
 	err := s.tx(ctx, func(tx *sql.Tx) error {
 		exists, err := boardExists(ctx, tx, in.Name)
 		if err != nil {
 			return err
 		}
+
 		if exists {
 			return fmt.Errorf("board %q already exists", in.Name)
 		}
+
 		_, err = tx.ExecContext(ctx, `INSERT INTO boards (name) VALUES (?)`, in.Name)
+
 		return err
 	})
 	if err != nil {
 		return Board{}, err
 	}
+
 	return Board{Name: in.Name}, nil
 }
 
+// BoardListInput is empty: all Boards are listed.
 type BoardListInput struct{}
 
+// BoardListOutput has all Boards.
 type BoardListOutput struct {
 	Boards []Board `json:"boards"`
 }
@@ -58,22 +70,28 @@ type BoardListOutput struct {
 // BoardList returns all Boards, sorted by name.
 func (s *Store) BoardList(ctx context.Context, _ BoardListInput) (BoardListOutput, error) {
 	var out BoardListOutput
+
 	err := s.tx(ctx, func(tx *sql.Tx) error {
 		var err error
+
 		out.Boards, err = queryBoards(ctx, tx, `true`)
+
 		return err
 	})
 	if err != nil {
 		return BoardListOutput{}, err
 	}
+
 	return out, nil
 }
 
+// BoardDeleteInput names the Board to delete. Force deletes it even if it has Claims.
 type BoardDeleteInput struct {
 	Name  string `json:"name" jsonschema:"board to delete"`
 	Force bool   `json:"force,omitempty" jsonschema:"delete even if agents still hold claims on the board"`
 }
 
+// BoardDeleteOutput has the name of the deleted Board.
 type BoardDeleteOutput struct {
 	Name string `json:"name"`
 }
@@ -86,23 +104,29 @@ func (s *Store) BoardDelete(ctx context.Context, in BoardDeleteInput) (BoardDele
 		if err := requireBoard(ctx, tx, in.Name); err != nil {
 			return err
 		}
+
 		claimed, err := queryTickets(ctx, tx, `board = ? AND state = 'claimed'`, in.Name)
 		if err != nil {
 			return err
 		}
+
 		if len(claimed) > 0 && !in.Force {
 			var claims []string
 			for _, t := range claimed {
 				claims = append(claims, fmt.Sprintf("ticket %d by %q", t.ID, t.ClaimedBy))
 			}
+
 			return fmt.Errorf("board %q has claims, use force to delete it anyway: %s", in.Name, strings.Join(claims, ", "))
 		}
+
 		_, err = tx.ExecContext(ctx, `DELETE FROM boards WHERE name = ?`, in.Name)
+
 		return err
 	})
 	if err != nil {
 		return BoardDeleteOutput{}, err
 	}
+
 	return BoardDeleteOutput{in.Name}, nil
 }
 
@@ -119,15 +143,19 @@ func queryBoards(ctx context.Context, tx *sql.Tx, where string, args ...any) ([]
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
+
 	bs := []Board{}
+
 	for rows.Next() {
 		var b Board
-		if err := rows.Scan(&b.Name, &b.Counts.Ready, &b.Counts.Blocked, &b.Counts.Claimed, &b.Counts.Closed); err != nil {
+		if err = rows.Scan(&b.Name, &b.Counts.Ready, &b.Counts.Blocked, &b.Counts.Claimed, &b.Counts.Closed); err != nil {
 			return nil, err
 		}
+
 		bs = append(bs, b)
 	}
+
 	return bs, rows.Err()
 }
 
@@ -141,5 +169,6 @@ func requireBoard(ctx context.Context, tx *sql.Tx, name string) error {
 	if err == nil && !exists {
 		err = fmt.Errorf("board %q not found", name)
 	}
+
 	return err
 }

@@ -1,0 +1,38 @@
+# ai-ticket — common tasks. Run "make help" for the list.
+
+BIN := ai-ticket
+PKG := ./cmd/ai-ticket
+
+.DEFAULT_GOAL := build
+.PHONY: help build install test race fmt vet lint check clean
+
+help: ## List the targets
+	@awk -F ':.*## ' '/^[a-z-]+:.*## /{printf "  %-10s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+
+build: ## Build ./ai-ticket
+	go build -o $(BIN) $(PKG)
+
+install: ## Install ai-ticket into GOBIN
+	go install $(PKG)
+
+test: ## Run the tests
+	go test ./...
+
+race: ## Run the tests with the race detector
+	go test -race ./...
+
+fmt: ## Format the code
+	gofmt -w .
+
+vet: ## Run go vet
+	go vet ./...
+
+# It cannot lint with a Go newer than its own, so it runs with the one of go.mod.
+lint: ## Run golangci-lint
+	GOTOOLCHAIN=go$$(go list -m -f '{{.GoVersion}}') go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.12.2 run ./...
+
+check: vet test ## Check formatting, vet and test: what to run before a commit
+	@test -z "$$(gofmt -l .)" || { echo "not formatted:"; gofmt -l .; exit 1; }
+
+clean: ## Remove the built binary
+	rm -f $(BIN)

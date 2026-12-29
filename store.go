@@ -12,7 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	_ "modernc.org/sqlite"
+	_ "modernc.org/sqlite" // registers the "sqlite" driver
 )
 
 // AUTOINCREMENT, unlike a plain primary key, never reuses the id of a deleted row.
@@ -54,6 +54,7 @@ func DefaultPath() (string, error) {
 		if exit, ok := errors.AsType[*exec.ExitError](err); ok {
 			err = errors.New(strings.TrimSpace(string(exit.Stderr)))
 		}
+
 		return "", fmt.Errorf("no default database, pass a path explicitly: %w", err)
 	}
 	// Git may answer with a path relative to the current directory.
@@ -65,28 +66,34 @@ func Open(path string) (*Store, error) {
 	if path == "" {
 		return nil, errors.New("database path is required")
 	}
+
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		return nil, err
 	}
+
 	dsn := url.URL{
 		Scheme:   "file",
 		Path:     abs,
 		RawQuery: "_txlock=immediate&_pragma=busy_timeout(10000)&_pragma=foreign_keys(1)",
 	}
+
 	db, err := sql.Open("sqlite", dsn.String())
 	if err != nil {
 		return nil, err
 	}
+
 	s := &Store{db}
+
 	err = s.tx(context.Background(), func(tx *sql.Tx) error {
-		_, err := tx.Exec(schema)
-		return err
+		_, execErr := tx.Exec(schema)
+		return execErr
 	})
 	if err != nil {
-		db.Close()
+		_ = db.Close()
 		return nil, fmt.Errorf("open %s: %w", abs, err)
 	}
+
 	return s, nil
 }
 
@@ -101,9 +108,11 @@ func (s *Store) tx(ctx context.Context, fn func(*sql.Tx) error) error {
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
-	if err := fn(tx); err != nil {
+	defer func() { _ = tx.Rollback() }()
+
+	if err = fn(tx); err != nil {
 		return err
 	}
+
 	return tx.Commit()
 }

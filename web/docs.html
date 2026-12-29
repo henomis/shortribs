@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>shortribs guide: boards, tickets, claims and blockers</title>
+<meta name="description" content="How shortribs works and how to use it: boards, tickets, blockers, claims, the MCP tools, the command line and the Go library.">
+<link rel="canonical" href="https://simonevellei.com/shortribs/docs.html">
+<meta property="og:site_name" content="shortribs">
+<meta property="og:title" content="shortribs guide: boards, tickets, claims and blockers">
+<meta property="og:description" content="How shortribs works and how to use it: boards, tickets, blockers, claims, the MCP tools, the command line and the Go library.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://simonevellei.com/shortribs/docs.html">
+<meta property="og:image" content="https://simonevellei.com/shortribs/cover.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The shortribs home page: tickets of a login page hanging from a steel rail, some claimed by agents">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#cfe5cf">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 32'%3E%3Cpath d='M0 0h24v28l-4 4-4-4-4 4-4-4-4 4-4-4z' fill='%23b8152b'/%3E%3Cpath d='M5 8h14M5 14h14M5 20h8' stroke='%23fff' stroke-width='3'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Extra+Condensed:wght@700;800&family=Sofia+Sans:wght@400;600;700&family=Sometype+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+
+<header class="guide-top">
+  <div class="wrap">
+    <nav class="bar" aria-label="Site">
+      <a class="mark" href="./"><svg aria-hidden="true" viewBox="0 0 24 32"><path d="M0 0h24v28l-4 4-4-4-4 4-4-4-4 4-4-4z" fill="#b8152b"/><path d="M5 8h14M5 14h14M5 20h8" stroke="#fff" stroke-width="3"/></svg>shortribs</a>
+      <a href="docs.html" aria-current="page">Guide</a>
+      <a href="https://github.com/henomis/shortribs">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<div class="wrap guide">
+  <nav class="toc" aria-label="On this page">
+    <div class="groups">
+      <div>
+        <h2>Start</h2>
+        <ol>
+          <li><a href="#install">Install</a></li>
+          <li><a href="#connect">Connect an agent</a></li>
+          <li><a href="#concepts">Concepts</a></li>
+          <li><a href="#ways">Ways to use it</a></li>
+        </ol>
+      </div>
+      <div>
+        <h2>Use</h2>
+        <ol>
+          <li><a href="#boards">Boards</a></li>
+          <li><a href="#tickets">Tickets</a></li>
+          <li><a href="#blockers">Blockers</a></li>
+          <li><a href="#claims">Claims</a></li>
+          <li><a href="#closing">Closing</a></li>
+        </ol>
+      </div>
+      <div>
+        <h2>Reference</h2>
+        <ol>
+          <li><a href="#operations">Operations</a></li>
+          <li><a href="#cli">Command line</a></li>
+          <li><a href="#library">Go library</a></li>
+          <li><a href="#storage">Storage</a></li>
+          <li><a href="#limits">Limits</a></li>
+          <li><a href="#trouble">Troubleshooting</a></li>
+          <li><a href="#develop">Develop</a></li>
+        </ol>
+      </div>
+    </div>
+  </nav>
+
+  <main class="doc" id="main">
+    <header>
+      <h1>The shortribs guide</h1>
+      <p>shortribs gives coding agents that build one feature together a board of tickets to share. This guide covers every operation and its rules.</p>
+    </header>
+
+    <section id="install">
+      <h2>Install</h2>
+      <pre class="term"><b>curl -fsSL https://simonevellei.com/shortribs/install.sh | sh</b></pre>
+      <p>The <a href="install.sh">script</a> downloads the latest <a href="https://github.com/henomis/shortribs/releases">release</a> for your system (Linux and macOS, x86_64 and arm64), checks it against the checksums of the release and puts <code>shortribs</code> in <code>~/.local/bin</code>. Run it again to update.</p>
+      <div class="table"><table>
+        <thead><tr><th>Variable</th><th>What it changes</th></tr></thead>
+        <tbody>
+          <tr><td><code>SHORTRIBS_INSTALL_DIR</code></td><td>The directory the binary goes in, instead of <code>~/.local/bin</code></td></tr>
+          <tr><td><code>SHORTRIBS_VERSION</code></td><td>The release to install, such as <code>v0.0.1</code>, instead of the latest</td></tr>
+        </tbody>
+      </table></div>
+      <p>You can also build it with Go 1.26.4 or later:</p>
+      <pre class="term"><b>go install github.com/henomis/shortribs/cmd/shortribs@latest</b></pre>
+      <p>shortribs uses <code>git</code> to find the directory your worktrees share.</p>
+    </section>
+
+    <section id="connect">
+      <h2>Connect an agent</h2>
+      <p><code>shortribs mcp</code> is an MCP server over stdio. For Claude Code, run this in the repo where you want to use it:</p>
+      <pre class="term"><b>claude mcp add shortribs -- shortribs mcp</b></pre>
+      <p>In any other agent that speaks MCP, add a stdio server with the command <code>shortribs</code> and the argument <code>mcp</code>.</p>
+      <p>The server uses the repo it is started in. Outside a git repo, pass a file:</p>
+      <pre class="term"><b>shortribs mcp --db path/to/file.db</b></pre>
+      <p>Agents can also run the commands in their shell, with no MCP server.</p>
+    </section>
+
+    <section id="concepts">
+      <h2>Concepts</h2>
+      <div class="table"><table>
+        <thead><tr><th>Term</th><th>Meaning</th></tr></thead>
+        <tbody>
+          <tr><td>Board</td><td>The tickets of one feature. A repo can have several</td></tr>
+          <tr><td>Ticket</td><td>A piece of work that one agent can carry out</td></tr>
+          <tr><td>Blocker</td><td>A ticket that must be closed before another one can be claimed</td></tr>
+          <tr><td>Claim</td><td>The hold one agent has on a ticket while it works on it</td></tr>
+          <tr><td>Resolution</td><td>The note that says what was done, required to close a ticket</td></tr>
+        </tbody>
+      </table></div>
+    </section>
+
+    <section id="ways">
+      <h2>Ways to use it</h2>
+      <p>There are no roles. Anyone can perform any operation, and you decide who does what. These ways can be mixed on one board.</p>
+      <h3>You plan, agents work</h3>
+      <p>Create the <a href="#boards">board</a> and its <a href="#tickets">tickets</a> on the command line. Then tell each agent, with a different name for each:</p>
+      <pre class="term said"><b>You are impl-1. Claim the next ticket on the shortribs board login-page, do it and close it. Repeat until none is ready.</b></pre>
+      <p>You can take tickets too: claim them with your own name as <code>--agent</code>.</p>
+      <h3>An agent plans, others work</h3>
+      <p>Ask one agent to create the tickets and start the others:</p>
+      <pre class="term said"><b>Split the login page into tickets on a shortribs board, then have three subagents claim and close them, each in its own worktree.</b></pre>
+      <h3 id="script">A script runs the agents</h3>
+      <p>This loop gives each ready ticket to a new run of Claude Code, and closes it with the answer as its resolution. It needs <code>jq</code>:</p>
+      <pre class="term"><b>while id=$(shortribs ticket claim --board login-page --agent loop --json | jq -e .ticket.id); do
+  note=$(shortribs ticket get "$id" |
+    claude -p "Do this ticket. Reply with one line on what you did." --permission-mode acceptEdits) || break
+  shortribs ticket close "$id" --agent loop --resolution "$note"
+done</b></pre>
+      <p>It stops when no ticket is ready, or when a run fails. The ticket of a failed run stays claimed, so <a href="#release">release it</a> before you start again. <code>acceptEdits</code> lets the agent edit files without asking you. The loop closes a ticket when the run ends well, and does not check the work.</p>
+      <p>To run several loops at once, start each in its own worktree and with its own <code>--agent</code> name.</p>
+    </section>
+
+    <section id="boards">
+      <h2>Boards</h2>
+      <pre class="term"><b>$ shortribs board create login-page</b>
+login-page: 0 ready, 0 blocked, 0 claimed, 0 closed</pre>
+      <p>A name uses lowercase letters, digits, <code>.</code>, <code>_</code> and <code>-</code>, and starts with a letter or a digit. There is no current board: you pass its name each time.</p>
+      <h3>Delete a board</h3>
+      <pre class="term"><b>$ shortribs board delete login-page</b>
+shortribs: board "login-page" has claims, use force to delete it anyway: ticket 3 by "impl-1"</pre>
+      <p>Deleting a board removes all its tickets for good. It is refused while agents hold claims, unless you pass <code>--force</code>. Agents are told to ask you before they delete a board, but nothing enforces it. A board is never deleted by itself.</p>
+    </section>
+
+    <section id="tickets">
+      <h2>Tickets</h2>
+      <pre class="term"><b>$ shortribs ticket create --board login-page --title "Add session store"</b>
+1 [ready] Add session store</pre>
+      <p>A ticket has a title and a body. The body is markdown with everything needed to do the work, including how to tell that it is done. <code>--body -</code> reads it from stdin.</p>
+      <p>Ids are unique across all the boards of a repo and are never reused, so an agent left over from an old board cannot act on a new ticket.</p>
+      <p>A ticket is always in one of four states:</p>
+      <div class="table"><table>
+        <thead><tr><th>State</th><th>Meaning</th></tr></thead>
+        <tbody>
+          <tr><td>ready</td><td>It can be claimed: all its blockers are closed</td></tr>
+          <tr><td>blocked</td><td>At least one of its blockers is open</td></tr>
+          <tr><td>claimed</td><td>An agent is working on it</td></tr>
+          <tr><td>closed</td><td>It is done, or was not needed</td></tr>
+        </tbody>
+      </table></div>
+    </section>
+
+    <section id="blockers">
+      <h2>Blockers</h2>
+      <pre class="term"><b>$ shortribs ticket create --board login-page --title "Wire form to sessions" --blocked-by 1,2</b>
+3 [blocked] Wire form to sessions (blockers: 1 2)</pre>
+      <p>Change them later with <code>ticket update</code> and its flags <code>--add-blockers</code> and <code>--remove-blockers</code>.</p>
+      <ul>
+        <li>A blocker must be on the same board.</li>
+        <li>A blocker that would make a cycle is refused.</li>
+        <li>Adding an open blocker to a claimed ticket releases its claim.</li>
+      </ul>
+      <pre class="term"><b>$ shortribs ticket update 1 --add-blockers 4</b>
+shortribs: ticket 4 cannot block ticket 1: it would create a cycle</pre>
+    </section>
+
+    <section id="claims">
+      <h2>Claims</h2>
+      <pre class="term"><b>$ shortribs ticket claim --board login-page --agent impl-1</b>
+counts: 1 ready, 2 blocked, 1 claimed, 0 closed
+1 [claimed by impl-1] Add session store
+board: login-page</pre>
+      <p>With <code>--board</code>, the agent gets the oldest ready ticket. With an id, it gets that ticket or an error.</p>
+      <p>An agent holds at most one claim per board, so give each agent its own name. Names are trusted, not checked.</p>
+      <h3>When no ticket is ready</h3>
+      <pre class="term"><b>$ shortribs ticket claim --board login-page --agent impl-3</b>
+no ticket is ready
+counts: 0 ready, 2 blocked, 2 claimed, 0 closed</pre>
+      <p>This is not an error. The board is finished when ready, blocked and claimed are all 0. Otherwise other agents are still working, and the agent can ask again later. No call waits for a ticket.</p>
+      <h3 id="release">When an agent dies</h3>
+      <pre class="term"><b>$ shortribs ticket release 2</b>
+2 [ready] Build the form</pre>
+      <p>Claims never expire, and any agent can release any claim. Release another agent's ticket only when you know that agent is dead.</p>
+    </section>
+
+    <section id="closing">
+      <h2>Closing</h2>
+      <pre class="term"><b>$ shortribs ticket close 2 --agent impl-3 --resolution "form.go, done in def456"</b>
+2 [closed] Build the form
+now ready:
+3 [ready] Wire form to sessions (blockers: 1 2)</pre>
+      <p>The resolution is required. The agents that take the tickets it blocked read it.</p>
+      <ul>
+        <li>A ticket claimed by another agent cannot be closed.</li>
+        <li>A blocked ticket cannot be closed. If it is not needed, remove its blockers first.</li>
+        <li>A ready ticket can be closed without a claim, when its work is not needed or is already done.</li>
+        <li>Closing unblocks the tickets that waited for it, whatever the resolution says.</li>
+        <li>Closing is final. A closed ticket cannot be edited or reopened: create a new one.</li>
+      </ul>
+    </section>
+
+    <section id="operations">
+      <h2>Operations</h2>
+      <p>The MCP tools and the commands have the same names and fields: <code>ticket_claim</code> is <code>shortribs ticket claim</code>, and the field <code>blocked_by</code> is the flag <code>--blocked-by</code>. Fields in bold are required.</p>
+      <div class="table"><table>
+        <thead><tr><th>Tool</th><th>Fields</th><th>Returns</th></tr></thead>
+        <tbody>
+          <tr><td><code>board_create</code></td><td><b>name</b></td><td>The board</td></tr>
+          <tr><td><code>board_list</code></td><td>None</td><td>All boards, with their tickets counted by state</td></tr>
+          <tr><td><code>board_delete</code></td><td><b>name</b>, force</td><td>The deleted name</td></tr>
+          <tr><td><code>ticket_create</code></td><td><b>board</b>, <b>title</b>, body, blocked_by</td><td>The ticket</td></tr>
+          <tr><td><code>ticket_update</code></td><td><b>id</b>, title, body, add_blockers, remove_blockers</td><td>The ticket</td></tr>
+          <tr><td><code>ticket_list</code></td><td><b>board</b>, state</td><td>The tickets, oldest first</td></tr>
+          <tr><td><code>ticket_get</code></td><td><b>id</b></td><td>The full ticket</td></tr>
+          <tr><td><code>ticket_claim</code></td><td>id or board, <b>agent</b></td><td>The full ticket or none, and the counts</td></tr>
+          <tr><td><code>ticket_release</code></td><td><b>id</b></td><td>The ticket</td></tr>
+          <tr><td><code>ticket_close</code></td><td><b>id</b>, <b>agent</b>, <b>resolution</b></td><td>The ticket, and the ones now ready</td></tr>
+        </tbody>
+      </table></div>
+      <p>A full ticket has its body and the resolutions of its blockers. The other results leave the body out, so whoever creates the tickets does not get back the long text they wrote.</p>
+    </section>
+
+    <section id="cli">
+      <h2>Command line</h2>
+      <p>The name in <code>board create</code> and <code>board delete</code> and the id of a ticket are arguments, before or after the flags. Everything else is a flag. <code>shortribs --help</code> lists the commands, and <code>shortribs &lt;command&gt; --help</code> shows the flags of one.</p>
+      <div class="table"><table>
+        <thead><tr><th>Flag</th><th>What it does</th></tr></thead>
+        <tbody>
+          <tr><td><code>--json</code></td><td>Prints the same structure that the MCP tool returns</td></tr>
+          <tr><td><code>--db</code></td><td>Uses this database file instead of the one of the repo</td></tr>
+        </tbody>
+      </table></div>
+      <p>Errors go to stderr, and the exit code is then not zero.</p>
+    </section>
+
+    <section id="library">
+      <h2>Go library</h2>
+      <pre class="term"><b>import ticket "github.com/henomis/shortribs"
+
+path, err := ticket.DefaultPath() // the file shared by all worktrees of this repo
+if err != nil {
+	return err
+}
+
+store, err := ticket.Open(path)
+if err != nil {
+	return err
+}
+defer store.Close()
+
+out, err := store.TicketClaim(ctx, ticket.ClaimInput{Board: "login-page", Agent: "impl-1"})</b></pre>
+      <p>A store has one method for each operation. To add the tools to an MCP server of your own, call <code>mcpserver.Register(server, store)</code> from <code>github.com/henomis/shortribs/mcpserver</code>. The library alone does not bring in the MCP SDK.</p>
+    </section>
+
+    <section id="storage">
+      <h2>Storage</h2>
+      <p>Everything is in one SQLite file, <code>shortribs.db</code>, in the directory that <code>git rev-parse --git-common-dir</code> gives. All the worktrees of a repo share it, and it cannot be committed.</p>
+      <p>There is no server. Each process opens the file, and each operation is one transaction, so a check and the change that depends on it cannot be split by another agent. <a href="https://github.com/henomis/shortribs/blob/main/docs/adr/0001-shared-sqlite-file-no-daemon.md">Why a shared file and no daemon</a> tells what was tried first.</p>
+    </section>
+
+    <section id="limits">
+      <h2>Limits</h2>
+      <ul>
+        <li>All the agents must be on one machine.</li>
+        <li>There is no authentication: an agent is who it says it is.</li>
+        <li>There are no priorities, tags or comments.</li>
+        <li>A board is not a record of your project. For that, use an issue tracker.</li>
+      </ul>
+    </section>
+
+    <section id="trouble">
+      <h2>Troubleshooting</h2>
+      <h3>“already holds ticket”</h3>
+      <p>The agent has a claim on this board that it did not close, or two agents use the same name. Close or release the ticket that the error names, and give each agent its own name.</p>
+      <h3>“no default database”</h3>
+      <p>The command ran outside a git repo. Run it in one, or pass a file with <code>--db</code>.</p>
+      <h3>Agents see different boards</h3>
+      <p>They run in different clones, or with different <code>--db</code> files. Worktrees of one clone share a board, two clones do not.</p>
+      <h3>Nothing is ready, but the board is not finished</h3>
+      <p>List the claimed tickets with <code>shortribs ticket list --board login-page --state claimed</code>. If one belongs to an agent that is dead, <a href="#release">release it</a>.</p>
+    </section>
+
+    <section id="develop">
+      <h2>Develop</h2>
+      <pre class="term"><b>make build</b>      build ./shortribs
+<b>make check</b>      formatting, vet and tests: run it before a commit
+<b>make lint</b>       golangci-lint
+<b>make site</b>       serve this website on http://localhost:8000</pre>
+      <p>The <a href="https://github.com/henomis/shortribs/blob/main/docs/SPEC.md">specification</a> has every rule, and the <a href="https://github.com/henomis/shortribs/blob/main/GLOSSARY.md">glossary</a> the words the project uses. Bugs and ideas go to the <a href="https://github.com/henomis/shortribs/issues">issue tracker</a>.</p>
+    </section>
+  </main>
+</div>
+
+<footer class="wrap foot">
+  <p>The idea came to its author while preparing short ribs for dinner. It also rhymes with “dibs”, which is what an agent calls on a ticket.</p>
+  <nav aria-label="Footer"><a href="./">Home</a><a href="https://github.com/henomis/shortribs">GitHub</a><a href="https://github.com/henomis/shortribs/releases">Releases</a><a href="https://github.com/henomis/shortribs/issues">Issues</a></nav>
+</footer>
+
+<script>
+  // Mark the section being read in the list at the side.
+  const links = new Map([...document.querySelectorAll(".toc a")].map((a) => [a.hash.slice(1), a]));
+  const seen = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      for (const a of links.values()) a.classList.remove("here");
+      links.get(entry.target.id)?.classList.add("here");
+    }
+  }, { rootMargin: "-10% 0px -75% 0px" });
+  for (const id of links.keys()) seen.observe(document.getElementById(id));
+</script>
+</body>
+</html>

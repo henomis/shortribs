@@ -4,24 +4,12 @@ Short-lived, shared work tracking for a group of coding agents building one feat
 
 ## Language
 
-### Agents
-
-**Coordinator**:
-The agent that breaks a feature into **Tickets** and starts the **Implementers**.
-_Avoid_: Planner, lead, orchestrator
-
-**Implementer**:
-An agent started by the **Coordinator** to carry out **Tickets**.
-_Avoid_: Worker, sub-agent
-
-### Work
-
 **Board**:
-The set of **Tickets** for one feature, created by the **Coordinator** and deleted as a whole, only with a human's approval. A repo can have several Boards at once.
+The set of **Tickets** for one feature, deleted as a whole, only with a human's approval. A repo can have several Boards at once.
 _Avoid_: Project, epic, feature, workspace
 
 **Ticket**:
-A unit of work on a **Board** that one **Implementer** can carry out. It is temporary and is not a record of the project's history.
+A unit of work on a **Board** that one agent can carry out. It is temporary and is not a record of the project's history.
 _Avoid_: Issue, task, card
 
 **Claim**:

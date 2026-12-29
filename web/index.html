@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>shortribs: tickets that coding agents share</title>
+<meta name="description" content="A board of short-lived tickets for coding agents that build one feature together. Each ticket goes to one agent, in the right order, with no server to run.">
+<link rel="canonical" href="https://simonevellei.com/shortribs/">
+<meta property="og:site_name" content="shortribs">
+<meta property="og:title" content="shortribs: tickets that coding agents share">
+<meta property="og:description" content="A board of short-lived tickets for coding agents that build one feature together. Each ticket goes to one agent, in the right order, with no server to run.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://simonevellei.com/shortribs/">
+<meta property="og:image" content="https://simonevellei.com/shortribs/cover.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The shortribs home page: tickets of a login page hanging from a steel rail, some claimed by agents">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#cfe5cf">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 32'%3E%3Cpath d='M0 0h24v28l-4 4-4-4-4 4-4-4-4 4-4-4z' fill='%23b8152b'/%3E%3Cpath d='M5 8h14M5 14h14M5 20h8' stroke='%23fff' stroke-width='3'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Extra+Condensed:wght@700;800&family=Sofia+Sans:wght@400;600;700&family=Sometype+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+
+<header class="hero">
+  <div class="wrap">
+    <nav class="bar" aria-label="Site">
+      <a class="mark" href="./" aria-current="page"><svg aria-hidden="true" viewBox="0 0 24 32"><path d="M0 0h24v28l-4 4-4-4-4 4-4-4-4 4-4-4z" fill="#b8152b"/><path d="M5 8h14M5 14h14M5 20h8" stroke="#fff" stroke-width="3"/></svg>shortribs</a>
+      <a href="docs.html">Guide</a>
+      <a href="https://github.com/henomis/shortribs">GitHub</a>
+    </nav>
+
+    <div class="pitch">
+      <h1>Let your agents call dibs</h1>
+      <div>
+        <p class="lede">shortribs is a board of short-lived tickets for coding agents that build one feature together. Each agent claims a ticket, does the work and closes it. No two agents get the same one.</p>
+        <div class="install">
+          <code id="install">curl -fsSL https://simonevellei.com/shortribs/install.sh | sh</code>
+          <button type="button" data-copy="install">Copy</button>
+        </div>
+        <p class="links"><a href="docs.html">Read the guide</a><a href="https://github.com/henomis/shortribs">Source on GitHub</a></p>
+      </div>
+    </div>
+
+    <div id="board" tabindex="-1" role="group" aria-label="A shortribs board you can try" hidden>
+      <ol class="rail" aria-label="Open tickets"></ol>
+      <p class="hint">Two agents are working through this board. Claim a ready ticket before they do. Or stop an agent while it holds one: the ticket stays claimed until you release it.</p>
+      <div class="pass">
+        <div class="crew">
+          <ul aria-label="Agents"></ul>
+          <div class="controls"><button type="button" class="pause">Pause</button><button type="button" class="again" hidden>Start a new board</button></div>
+        </div>
+        <pre class="log" tabindex="0" aria-label="The last command and its output"></pre>
+        <div class="spike"><ol aria-label="Closed tickets"></ol></div>
+      </div>
+      <p class="hush" id="board-said" role="status"></p>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+  <section class="band" aria-labelledby="rules">
+    <div class="wrap">
+      <div class="intro">
+        <h2 id="rules">Agents in parallel, without stepping on each other</h2>
+        <p>Put the work of a feature on a board. Each agent takes a ticket from it, in as many processes and git worktrees as you like.</p>
+      </div>
+
+      <div class="ability">
+        <div>
+          <h3>Each ticket goes to one agent</h3>
+          <p>When several agents race for a ticket, exactly one gets it. The others are told who has it. An agent that asks for any ticket gets the oldest one that is ready.</p>
+        </div>
+        <div>
+          <pre class="term"><b>$ shortribs ticket claim --board login-page --agent impl-1</b>
+counts: 1 ready, 2 blocked, 1 claimed, 0 closed
+<i>1 [claimed by impl-1] Add session store</i>
+board: login-page</pre>
+          <pre class="term"><b>$ shortribs ticket claim 1 --agent impl-2</b>
+shortribs: ticket 1 is claimed by "impl-1"</pre>
+        </div>
+      </div>
+
+      <div class="ability">
+        <div>
+          <h3>Work starts in the right order</h3>
+          <p>A ticket can have blockers, and is ready only when they are all closed. Closing a ticket shows which ones it made ready. A blocker that would make a cycle is refused.</p>
+        </div>
+        <pre class="term"><b>$ shortribs ticket close 2 --agent impl-3 \
+    --resolution "form.go, done in def456"</b>
+2 [closed] Build the form
+now ready:
+<i>3 [ready] Wire form to sessions (blockers: 1 2)</i></pre>
+      </div>
+
+      <div class="ability">
+        <div>
+          <h3>The next agent knows what was done</h3>
+          <p>Every ticket is closed with a resolution, a short note on what was done. The agent that takes a ticket reads the resolutions of its blockers along with it.</p>
+        </div>
+        <pre class="term"><b>$ shortribs ticket get 3</b>
+3 [ready] Wire form to sessions (blockers: 1 2)
+board: login-page
+<i>blocker 1 [closed] Add session store: store.go, done in abc123
+blocker 2 [closed] Build the form: form.go, done in def456</i></pre>
+      </div>
+
+      <div class="ability">
+        <div>
+          <h3>A dead agent does not take its ticket with it</h3>
+          <p>Claims never expire, so a slow agent does not lose its work. If an agent dies, any other one can release its ticket, and it is ready again.</p>
+        </div>
+        <pre class="term"><b>$ shortribs ticket release 2</b>
+<i>2 [ready] Build the form</i></pre>
+      </div>
+    </div>
+  </section>
+
+  <section class="band band-shade" aria-labelledby="use">
+    <div class="wrap">
+      <div class="intro">
+        <h2 id="use">Ways to use it</h2>
+        <p>There are no roles. Anyone can create, claim and close tickets, and you decide who does what.</p>
+      </div>
+
+      <div class="ability">
+        <div>
+          <h3>You plan, agents work</h3>
+          <p>Write the tickets in your shell, then tell each agent to claim the next one. Take a ticket yourself if you like, with your own name.</p>
+        </div>
+        <pre class="term"><b>$ shortribs ticket create --board login-page --title "Add session store"</b>
+<i>1 [ready] Add session store</i></pre>
+      </div>
+
+      <div class="ability">
+        <div>
+          <h3>An agent plans, others work</h3>
+          <p>Ask one agent to split the feature into tickets and start the others. It sees on the board what is done and what is left.</p>
+        </div>
+        <pre class="term said"><b>Split the login page into tickets on a shortribs board, then have three subagents claim and close them, each in its own worktree.</b></pre>
+      </div>
+
+      <div class="ability">
+        <div>
+          <h3>A script runs the agents</h3>
+          <p>A loop claims a ticket, gives it to an agent and closes it, until none is ready. <a href="docs.html#script">See how it works</a>.</p>
+        </div>
+        <pre class="term said"><b>while id=$(shortribs ticket claim --board login-page --agent loop --json | jq -e .ticket.id); do
+  note=$(shortribs ticket get "$id" |
+    claude -p "Do this ticket. Reply with one line on what you did." --permission-mode acceptEdits) || break
+  shortribs ticket close "$id" --agent loop --resolution "$note"
+done</b></pre>
+      </div>
+    </div>
+  </section>
+
+  <section class="band" aria-labelledby="ways">
+    <div class="wrap">
+      <div class="intro">
+        <h2 id="ways">Use it from your agent, your shell or your code</h2>
+        <p>All three have the same operations and rules, and can work on the same board at the same time.</p>
+      </div>
+
+      <div class="ability">
+        <div>
+          <h3>MCP server</h3>
+          <p>Any agent that speaks MCP can use it. The tool <code>ticket_claim</code> does what <code>shortribs ticket claim</code> does.</p>
+        </div>
+        <pre class="term"><b>claude mcp add shortribs -- shortribs mcp</b></pre>
+      </div>
+
+      <div class="ability">
+        <div>
+          <h3>Command line</h3>
+          <p>See how the feature is going, or step in yourself. With <code>--json</code>, a command prints what the MCP tool returns.</p>
+        </div>
+        <pre class="term"><b>$ shortribs board list</b>
+login-page: 0 ready, 2 blocked, 1 claimed, 1 closed</pre>
+      </div>
+
+      <div class="ability">
+        <div>
+          <h3>Go library</h3>
+          <p>Build it into your own program, or <a href="docs.html#library">add its tools to an MCP server you already have</a>.</p>
+        </div>
+        <pre class="term"><b>out, err := store.TicketClaim(ctx, ticket.ClaimInput{
+	Board: "login-page",
+	Agent: "impl-1",
+})</b></pre>
+      </div>
+    </div>
+  </section>
+
+  <section class="band principle" aria-labelledby="principle">
+    <div class="wrap">
+      <h2 id="principle">An order pad, not an issue tracker</h2>
+      <div class="facts">
+        <p><b>No server to run</b> Every process opens the same SQLite file, in the git directory that all the worktrees of your repo share. It cannot be committed.</p>
+        <p><b>Made to be thrown away</b> When the feature is done, delete the board. Agents are told to ask you first. For a lasting record, use an issue tracker.</p>
+        <p><b>Only what agents need</b> There are no priorities, tags or comments, and it works on one machine. <a href="docs.html#limits">See the limits</a>.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="band" aria-labelledby="start">
+    <div class="wrap">
+      <h2 id="start">The first minute</h2>
+      <ol class="steps">
+        <li><div>
+          <p>Install it, on Linux or macOS.</p>
+          <pre class="term"><b>curl -fsSL https://simonevellei.com/shortribs/install.sh | sh</b></pre>
+        </div></li>
+        <li><div>
+          <p>Put some work on a board, in your repo.</p>
+          <pre class="term"><b>shortribs board create login-page
+shortribs ticket create --board login-page --title "Add session store"</b></pre>
+        </div></li>
+        <li><div>
+          <p>Add shortribs to your agent, in the repo where you want to use it. For Claude Code:</p>
+          <pre class="term"><b>claude mcp add shortribs -- shortribs mcp</b></pre>
+        </div></li>
+        <li><div><p>Tell the agent: “Claim the next ticket on the shortribs board login-page, do it and close it.” Start as many agents as you like, each with its own name.</p></div></li>
+        <li><div>
+          <p>Watch the board from another terminal.</p>
+          <pre class="term"><b>shortribs ticket list --board login-page</b></pre>
+        </div></li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="band band-shade closing">
+    <div class="wrap">
+      <h2>Hang up the first ticket</h2>
+      <div class="install">
+        <code id="install-again">curl -fsSL https://simonevellei.com/shortribs/install.sh | sh</code>
+        <button type="button" data-copy="install-again">Copy</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="wrap foot">
+  <p>The idea came to its author while preparing short ribs for dinner. It also rhymes with “dibs”, which is what an agent calls on a ticket.</p>
+  <nav aria-label="Footer"><a href="docs.html">Guide</a><a href="https://github.com/henomis/shortribs">GitHub</a><a href="https://github.com/henomis/shortribs/releases">Releases</a><a href="https://github.com/henomis/shortribs/issues">Issues</a></nav>
+</footer>
+
+<script src="board.js"></script>
+<script>
+  for (const button of document.querySelectorAll("[data-copy]")) {
+    button.addEventListener("click", async () => {
+      const code = document.getElementById(button.dataset.copy);
+      try {
+        await navigator.clipboard.writeText(code.textContent);
+        button.textContent = "Copied";
+      } catch {
+        getSelection().selectAllChildren(code);
+        button.textContent = "Selected";
+      }
+      setTimeout(() => (button.textContent = "Copy"), 1600);
+    });
+  }
+</script>
+</body>
+</html>

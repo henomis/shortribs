@@ -4,7 +4,7 @@ BIN := shortribs
 PKG := ./cmd/shortribs
 
 .DEFAULT_GOAL := build
-.PHONY: help build install test race fmt vet lint check license clean
+.PHONY: help build install test race fmt vet lint check license site clean
 
 help: ## List the targets
 	@awk -F ':.*## ' '/^[a-z-]+:.*## /{printf "  %-10s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -37,6 +37,9 @@ check: vet test ## Check formatting, vet and test: what to run before a commit
 
 license: ## Add the missing license headers, needs github.com/google/addlicense
 	find . -type f -name '*.go' -exec addlicense -c "Simone Vellei" -l apache {} +
+
+site: ## Serve the website in web/ on http://localhost:8000
+	python3 -m http.server 8000 --directory web
 
 clean: ## Remove the built binary
 	rm -f $(BIN)

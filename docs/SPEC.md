@@ -1,6 +1,6 @@
 # shortribs specification
 
-Short-lived, shared tickets for a **Coordinator** and its **Implementers** working on one feature, on one machine, in several processes and git worktrees. Terms are defined in [GLOSSARY.md](../GLOSSARY.md). The storage decision is explained in [ADR 0001](adr/0001-shared-sqlite-file-no-daemon.md).
+Short-lived, shared tickets for coding agents working on one feature, on one machine, in several processes and git worktrees. Terms are defined in [GLOSSARY.md](../GLOSSARY.md). The storage decision is explained in [ADR 0001](adr/0001-shared-sqlite-file-no-daemon.md).
 
 ## 1. Structure
 
@@ -95,7 +95,7 @@ Same names and fields in MCP and CLI: the tool `ticket_claim` is the command `sh
 | `ticket_release` | **id** | Ticket |
 | `ticket_close` | **id**, **agent**, **resolution** | Ticket, plus Tickets now ready |
 
-A full Ticket has the body and its Blockers' Resolutions. No other output has a body, so that a Coordinator does not get back the long text it wrote.
+A full Ticket has the body and its Blockers' Resolutions. No other output has a body, so that whoever creates the Tickets does not get back the long text they wrote.
 
 The Board is always passed explicitly. There is no "current board".
 

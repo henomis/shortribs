@@ -1,8 +1,8 @@
 # shortribs
 
-Short-lived, shared tickets for coding agents that build one feature together on one machine.
+Short-lived tickets that coding agents share while they build one feature together on one machine.
 
-One agent, the Coordinator, splits the feature into Tickets on a Board. The others, the Implementers, each Claim a Ticket, do it and close it, in several processes and git worktrees at once. When the feature is done, the Board can be thrown away.
+You, an agent or a script puts the work on a Board. Each agent Claims a Ticket, does it and closes it, in as many processes and git worktrees as you like. When the feature is done, the Board can be thrown away.
 
 ## Why the name?
 
@@ -15,15 +15,15 @@ The idea came to me while I was preparing short ribs for dinner. I wrote a [spec
 - **Needs no server.** Every process opens the same SQLite file, `shortribs.db`, in the repo's shared git directory. All worktrees see it, and it cannot be committed.
 - **Works from anywhere:** an MCP server, a CLI and a Go library, with the same operations and rules, on the same Board at the same time.
 
-There is no priority, tag, comment or web page, and it does not work across machines. For a lasting record of your work, use an issue tracker.
+There is no priority, tag, comment or web UI, and it does not work across machines. For a lasting record of your work, use an issue tracker.
 
 ## Install
 
-With Go 1.26.4 or later, from a clone of this repo:
-
 ```sh
-make install      # puts shortribs in GOBIN
+curl -fsSL https://simonevellei.com/shortribs/install.sh | sh
 ```
+
+The [script](web/install.sh) downloads the latest [release](https://github.com/henomis/shortribs/releases) for Linux or macOS, checks it against the checksums of the release and puts `shortribs` in `~/.local/bin`. With Go 1.26.4 or later, you can also run `make install` in a clone of this repo.
 
 Then add the MCP server to your agent. For Claude Code, run this in the repo where you want to use it, not in the clone:
 
@@ -32,6 +32,16 @@ claude mcp add shortribs -- shortribs mcp
 ```
 
 The server uses the repo it is started in. Outside a git repo, pass a file: `shortribs mcp --db path/to/file.db`.
+
+## Ways to use it
+
+There are no roles: anyone can create, Claim and close Tickets, and you decide who does what.
+
+- **You plan, agents work.** Write the Tickets [on the command line](#on-the-command-line), then tell each agent: "Claim the next ticket on the shortribs board login-page, do it and close it. Repeat until none is ready."
+- **An agent plans, others work.** Ask one agent: "Split the login page into tickets on a shortribs board, then have three subagents claim and close them, each in its own worktree."
+- **A script runs the agents.** A loop Claims a Ticket, gives it to an agent and closes it: see the [example](https://simonevellei.com/shortribs/docs.html#script).
+
+You can take a Ticket too: Claim it with your own name as `--agent`.
 
 ## On the command line
 
@@ -85,6 +95,7 @@ The package is `github.com/henomis/shortribs`. To add the tools to an MCP server
 
 ## Documentation
 
+- [Guide](https://simonevellei.com/shortribs/docs.html): how to use it, with examples
 - [Specification](docs/SPEC.md): every rule and operation
 - [Glossary](GLOSSARY.md)
 - [Why a shared SQLite file and no daemon](docs/adr/0001-shared-sqlite-file-no-daemon.md)
@@ -96,5 +107,6 @@ The package is `github.com/henomis/shortribs`. To add the tools to an MCP server
 make build      # build ./shortribs
 make check      # formatting, vet and tests: run it before a commit
 make lint       # golangci-lint
+make site       # serve the website in web/
 make help       # every target
 ```

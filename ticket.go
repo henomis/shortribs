@@ -272,7 +272,7 @@ func (s *Store) TicketGet(ctx context.Context, in GetInput) (FullTicket, error) 
 //
 //nolint:lll // a struct tag cannot be split
 type ClaimInput struct {
-	ID    int64  `json:"id,omitempty" jsonschema:"claim this ticket, which must be ready; do not pass board"`
+	ID    *int64 `json:"id,omitempty" jsonschema:"claim this ticket, which must be ready; do not pass board"`
 	Board string `json:"board,omitempty" jsonschema:"claim the oldest ready ticket of this board; do not pass id"`
 	Agent string `json:"agent" jsonschema:"your own agent name, different from every other agent's; use the same one to close the ticket"`
 }
@@ -291,21 +291,21 @@ func (s *Store) TicketClaim(ctx context.Context, in ClaimInput) (ClaimOutput, er
 		return ClaimOutput{}, err
 	}
 
-	if (in.ID == 0) == (in.Board == "") {
+	if (in.ID == nil) == (in.Board == "") {
 		return ClaimOutput{}, errors.New("either id or board is required, not both")
 	}
 
 	var out ClaimOutput
 
 	err := s.tx(ctx, func(tx *sql.Tx) error {
-		id, board := in.ID, in.Board
+		board := in.Board
 
 		var (
 			t   Ticket
 			err error
 		)
-		if id != 0 {
-			t, err = getTicket(ctx, tx, id)
+		if in.ID != nil {
+			t, err = getTicket(ctx, tx, *in.ID)
 			board = t.Board
 		} else {
 			err = requireBoard(ctx, tx, board)
@@ -325,7 +325,7 @@ func (s *Store) TicketClaim(ctx context.Context, in ClaimInput) (ClaimOutput, er
 				in.Agent, held[0].ID, board)
 		}
 
-		if id != 0 {
+		if in.ID != nil {
 			if err = requireReady(ctx, tx, t); err != nil {
 				return err
 			}
@@ -336,18 +336,18 @@ func (s *Store) TicketClaim(ctx context.Context, in ClaimInput) (ClaimOutput, er
 			}
 
 			if len(ready) > 0 {
-				id = ready[0].ID
+				t = ready[0]
 			}
 		}
 
-		if id != 0 {
+		if t.ID != 0 {
 			if _, err = tx.ExecContext(ctx,
-				`UPDATE tickets SET claimed_by = ?, updated_at = ? WHERE id = ?`, in.Agent, time.Now().UTC(), id); err != nil {
+				`UPDATE tickets SET claimed_by = ?, updated_at = ? WHERE id = ?`, in.Agent, time.Now().UTC(), t.ID); err != nil {
 				return err
 			}
 
 			out.Ticket = new(FullTicket)
-			if *out.Ticket, err = getFullTicket(ctx, tx, id); err != nil {
+			if *out.Ticket, err = getFullTicket(ctx, tx, t.ID); err != nil {
 				return err
 			}
 		}

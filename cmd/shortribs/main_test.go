@@ -414,6 +414,8 @@ func TestErrors(t *testing.T) {
 	c.fail("--title is required", "ticket", "create", "--board", "b")
 	c.fail("--resolution is required", "ticket", "close", "1", "--agent", "a")
 	c.fail("either id or board is required", "ticket", "claim", "--agent", "a")
+	c.fail("either id or board is required", "ticket", "claim", "0", "--board", "b", "--agent", "a")
+	c.fail("ticket 0 not found", "ticket", "claim", "0", "--agent", "a")
 	c.fail("blocked-by", "ticket", "create", "--board", "b", "--title", "t", "--blocked-by", "1,x")
 	c.fail("database path is required", "board", "list", "--db", "")
 

@@ -192,6 +192,13 @@ func (c command) fields() (flags, positional *flag.FlagSet, required []string) {
 				*p, err = strconv.ParseInt(s, 10, 64)
 				return err
 			})
+		case **int64: // stays nil if the argument is absent
+			fs.Func(name, usage, func(s string) error {
+				id, err := strconv.ParseInt(s, 10, 64)
+				*p = &id
+
+				return err
+			})
 		case *[]int64:
 			fs.Func(name, usage+"; separated by commas", func(s string) error {
 				for id := range strings.SplitSeq(s, ",") {

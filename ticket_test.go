@@ -92,7 +92,7 @@ func get(t *testing.T, s *Store, id int64) FullTicket {
 func claim(t *testing.T, s *Store, id int64, agent string) {
 	t.Helper()
 
-	if _, err := s.TicketClaim(t.Context(), ClaimInput{ID: id, Agent: agent}); err != nil {
+	if _, err := s.TicketClaim(t.Context(), ClaimInput{ID: &id, Agent: agent}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -278,7 +278,7 @@ var children = map[string]func(s *Store, arg string) error{
 		return nil
 	},
 	"claim-first": func(s *Store, agent string) error {
-		_, err := s.TicketClaim(context.Background(), ClaimInput{ID: 1, Agent: agent})
+		_, err := s.TicketClaim(context.Background(), ClaimInput{ID: new(int64(1)), Agent: agent})
 		if err == nil {
 			fmt.Println(agent)
 		} else if !strings.Contains(err.Error(), "is claimed by") {
@@ -438,11 +438,13 @@ func TestDrainAcrossProcesses(t *testing.T) {
 func TestClaim(t *testing.T) {
 	s := newStore(t, "a", "b")
 	for in, text := range map[ClaimInput]string{
-		{Board: "a", Agent: " "}:        "agent is required",
-		{Agent: "x"}:                    "either id or board",
-		{ID: 1, Board: "a", Agent: "x"}: "either id or board",
-		{ID: 99, Agent: "x"}:            "ticket 99 not found",
-		{Board: "nope", Agent: "x"}:     "not found",
+		{Board: "a", Agent: " "}: "agent is required",
+		{Agent: "x"}:             "either id or board",
+		{ID: new(int64(1)), Board: "a", Agent: "x"}: "either id or board",
+		{ID: new(int64(99)), Agent: "x"}:            "ticket 99 not found",
+		{ID: new(int64(0)), Agent: "x"}:             "ticket 0 not found",
+		{ID: new(int64(0)), Board: "a", Agent: "x"}: "either id or board",
+		{Board: "nope", Agent: "x"}:                 "not found",
 	} {
 		_, err := s.TicketClaim(t.Context(), in)
 		wantErr(t, err, text)
@@ -462,7 +464,7 @@ func TestClaim(t *testing.T) {
 		t.Fatalf("claim: %+v, %v", out, err)
 	}
 
-	for _, in := range []ClaimInput{{Board: "a", Agent: "x"}, {ID: three, Agent: "x"}, {ID: two, Agent: "x"}} {
+	for _, in := range []ClaimInput{{Board: "a", Agent: "x"}, {ID: &three, Agent: "x"}, {ID: &two, Agent: "x"}} {
 		_, err = s.TicketClaim(t.Context(), in)
 		wantErr(t, err, fmt.Sprintf("already holds ticket %d", two))
 	}
@@ -472,9 +474,9 @@ func TestClaim(t *testing.T) {
 		t.Fatalf("claim on another board: %+v, %v", out, err)
 	}
 
-	_, err = s.TicketClaim(t.Context(), ClaimInput{ID: two, Agent: "y"})
+	_, err = s.TicketClaim(t.Context(), ClaimInput{ID: &two, Agent: "y"})
 	wantErr(t, err, `claimed by "x"`)
-	_, err = s.TicketClaim(t.Context(), ClaimInput{ID: oldest, Agent: "y"})
+	_, err = s.TicketClaim(t.Context(), ClaimInput{ID: &oldest, Agent: "y"})
 	wantErr(t, err, fmt.Sprintf("blocked by open tickets [%d]", two))
 	claim(t, s, three, "y")
 
@@ -484,7 +486,7 @@ func TestClaim(t *testing.T) {
 	}
 
 	closeTicket(t, s, three, "y")
-	_, err = s.TicketClaim(t.Context(), ClaimInput{ID: three, Agent: "y"})
+	_, err = s.TicketClaim(t.Context(), ClaimInput{ID: &three, Agent: "y"})
 	wantErr(t, err, "already closed")
 }
 

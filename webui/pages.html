@@ -4,79 +4,105 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{.}} - shortribs</title>
+<link rel="icon" href="/icon.svg">
 <link rel="stylesheet" href="/style.css">
+<script src="/refresh.js" defer></script>
 </head>
 <body>
-<header><nav aria-label="Main"><a href="/">All boards</a></nav></header>
+<header class="bar"><a href="/">shortribs</a></header>
 <main>
 {{end}}
 
-{{define "bottom"}}</main>
+{{define "bottom"}}</div>
+</main>
+<p id="notice" role="status"></p>
 </body>
 </html>
 {{end}}
 
 {{define "time"}}<time datetime="{{.Format "2006-01-02T15:04:05Z07:00"}}">{{.Format "2006-01-02 15:04:05 MST"}}</time>{{end}}
 
-{{define "boards"}}{{template "top" "Boards"}}<h1>Boards</h1>
-{{if .}}<table>
-<thead><tr><th scope="col">Board</th><th scope="col">Ready</th><th scope="col">Blocked</th><th scope="col">Claimed</th><th scope="col">Closed</th></tr></thead>
+{{define "crumbs"}}<nav class="crumbs" aria-label="Breadcrumb"><a href="/">All boards</a>{{with .}}<a href="/boards/{{.}}">{{.}}</a>{{end}}</nav>
+{{end}}
+
+{{define "progress"}}{{with total .}}<progress value="{{$.Closed}}" max="{{.}}" aria-hidden="true"></progress> {{$.Closed}} of {{.}} closed{{else}}No tickets yet{{end}}{{end}}
+
+{{define "boards"}}{{template "top" "Boards"}}<header class="check">
+<h1>Boards</h1>
+</header>
+<div class="page">
+{{if .}}<table class="list boards">
+<thead><tr><th scope="col">Board</th><th scope="col">Ready</th><th scope="col">Blocked</th><th scope="col">Claimed</th><th scope="col">Closed</th><th scope="col">Progress</th></tr></thead>
 <tbody>
-{{range .}}<tr><th scope="row"><a href="/boards/{{.Name}}">{{.Name}}</a></th><td>{{.Counts.Ready}}</td><td>{{.Counts.Blocked}}</td><td>{{.Counts.Claimed}}</td><td>{{.Counts.Closed}}</td></tr>
+{{range .}}<tr data-key="{{.Name}}"><th scope="row"><a href="/boards/{{.Name}}">{{.Name}}</a></th><td>{{.Counts.Ready}}</td><td>{{.Counts.Blocked}}</td><td>{{.Counts.Claimed}}</td><td>{{.Counts.Closed}}</td><td>{{template "progress" .Counts}}</td></tr>
 {{end}}</tbody>
 </table>
 {{else}}<p>There are no boards yet. Create one with <code>shortribs board create NAME</code>.</p>
 {{end}}{{template "bottom"}}{{end}}
 
-{{define "board"}}{{template "top" .Name}}<h1>{{.Name}}</h1>
-<nav aria-label="Filter by state">
+{{define "board"}}{{template "top" .Name}}<header class="check">
+{{template "crumbs"}}<h1>{{.Name}}</h1>
+<p>{{template "progress" .Counts}}</p>
+<nav class="filter" aria-label="Filter by state">
 <ul>
-<li><a href="/boards/{{.Name}}"{{if not .State}} aria-current="page"{{end}}>all ({{.Total}})</a></li>
+<li><a href="/boards/{{.Name}}"{{if not .State}} aria-current="page"{{end}}>all ({{total .Counts}})</a></li>
 {{range .Filters}}<li><a href="/boards/{{$.Name}}?state={{.State}}"{{if eq .State $.State}} aria-current="page"{{end}}>{{.State}} ({{.Count}})</a></li>
 {{end}}</ul>
 </nav>
-{{if .Tickets}}<table>
+</header>
+<div class="page">
+{{if .Tickets}}<table class="list tickets">
 <thead><tr><th scope="col">Id</th><th scope="col">Title</th><th scope="col">State</th><th scope="col">Claimed by</th><th scope="col">Blockers</th></tr></thead>
 <tbody>
-{{range .Tickets}}<tr><td>{{.ID}}</td><th scope="row"><a href="/tickets/{{.ID}}">{{.Title}}</a></th><td>{{.State}}</td><td>{{.ClaimedBy}}</td><td>{{range $i, $id := .BlockedBy}}{{if $i}}, {{end}}<a href="/tickets/{{$id}}">{{$id}}</a>{{end}}</td></tr>
+{{range .Tickets}}<tr data-key="{{.ID}}"><td class="id">{{.ID}}</td><th scope="row"><a href="/tickets/{{.ID}}">{{.Title}}</a></th><td class="state {{.State}}">{{.State}}</td><td>{{.ClaimedBy}}</td><td>{{range $i, $id := .BlockedBy}}{{if $i}}, {{end}}<a href="/tickets/{{$id}}">{{$id}}</a>{{end}}</td></tr>
 {{end}}</tbody>
 </table>
 {{else if .State}}<p>This board has no {{.State}} tickets.</p>
-{{else}}<p>This board has no tickets yet.</p>
+{{else}}<p>This board has no tickets yet. Add one with <code>shortribs ticket create --board {{.Name}} --title TITLE</code>.</p>
 {{end}}{{template "bottom"}}{{end}}
 
-{{define "ticket"}}{{template "top" (printf "%d %s" .ID .Title)}}<h1>{{.ID}} {{.Title}}</h1>
-<dl>
-<dt>Board</dt><dd><a href="/boards/{{.Board}}">{{.Board}}</a></dd>
-<dt>State</dt><dd>{{.State}}</dd>
-{{with .ClaimedBy}}<dt>Claimed by</dt><dd>{{.}}</dd>
-{{end}}<dt>Created</dt><dd>{{template "time" .CreatedAt}}</dd>
-<dt>Updated</dt><dd>{{template "time" .UpdatedAt}}</dd>
-{{with .ClosedAt}}<dt>Closed</dt><dd>{{template "time" .}}</dd>
+{{define "ticket"}}{{template "top" (printf "%d %s" .ID .Title)}}<header class="check">
+{{template "crumbs" .Board}}<h1><span class="id">{{.ID}}</span> {{.Title}}</h1>
+<dl class="facts">
+<div data-key="state"><dt>State</dt><dd class="state {{.State}}">{{.State}}</dd></div>
+{{with .ClaimedBy}}<div data-key="claim"><dt>Claimed by</dt><dd>{{.}}</dd></div>
+{{end}}<div data-key="created"><dt>Created</dt><dd>{{template "time" .CreatedAt}}</dd></div>
+<div data-key="updated"><dt>Updated</dt><dd>{{template "time" .UpdatedAt}}</dd></div>
+{{with .ClosedAt}}<div data-key="closed"><dt>Closed</dt><dd>{{template "time" .}}</dd></div>
 {{end}}</dl>
-{{with .Resolution}}<section aria-labelledby="resolution">
+</header>
+<div class="page ticket">
+<div>
+{{with .Resolution}}<section class="copy" data-key="resolution" aria-labelledby="resolution">
 <h2 id="resolution">Resolution</h2>
 <div class="text">{{markdown .}}</div>
 </section>
-{{end}}{{with .Body}}<section aria-labelledby="body">
+{{end}}{{with .Body}}<section data-key="body" aria-labelledby="body">
 <h2 id="body">Body</h2>
 <div class="text">{{markdown .}}</div>
 </section>
-{{end}}{{with .Blockers}}<section aria-labelledby="blockers">
+{{else}}<p>This ticket has no body.</p>
+{{end}}</div>
+{{if or .Blockers .Blocks}}<aside aria-label="Related tickets">
+{{with .Blockers}}<section data-key="blockers" aria-labelledby="blockers">
 <h2 id="blockers">Blockers</h2>
 <ul>
-{{range .}}<li><a href="/tickets/{{.ID}}">{{.ID}} {{.Title}}</a> ({{.State}}){{with .Resolution}}
+{{range .}}<li data-key="{{.ID}}"><a href="/tickets/{{.ID}}"><span class="id">{{.ID}}</span> {{.Title}}</a> <span class="state {{.State}}">{{.State}}</span>{{with .Resolution}}
 <div class="text">{{markdown .}}</div>{{end}}</li>
 {{end}}</ul>
 </section>
-{{end}}{{with .Blocks}}<section aria-labelledby="blocks">
+{{end}}{{with .Blocks}}<section data-key="blocks" aria-labelledby="blocks">
 <h2 id="blocks">Blocks</h2>
 <ul>
-{{range .}}<li><a href="/tickets/{{.ID}}">{{.ID}} {{.Title}}</a> ({{.State}})</li>
+{{range .}}<li data-key="{{.ID}}"><a href="/tickets/{{.ID}}"><span class="id">{{.ID}}</span> {{.Title}}</a> <span class="state {{.State}}">{{.State}}</span></li>
 {{end}}</ul>
 </section>
+{{end}}</aside>
 {{end}}{{template "bottom"}}{{end}}
 
-{{define "error"}}{{template "top" .Title}}<h1>{{.Title}}</h1>
+{{define "error"}}{{template "top" .Title}}<header class="check">
+{{template "crumbs"}}<h1>{{.Title}}</h1>
+</header>
+<div class="page">
 <p>{{.Message}}</p>
 {{template "bottom"}}{{end}}

@@ -33,10 +33,12 @@ import (
 	"github.com/yuin/goldmark/util"
 )
 
-//go:embed pages.html style.css
+//go:embed pages.html style.css refresh.js icon.svg
 var files embed.FS
 
-var pages = template.Must(template.New("").Funcs(template.FuncMap{"markdown": markdown}).ParseFS(files, "pages.html"))
+var pages = template.Must(template.New("").
+	Funcs(template.FuncMap{"markdown": markdown, "total": total}).
+	ParseFS(files, "pages.html"))
 
 // md has the default parsers of goldmark except the two for raw HTML. Without
 // them HTML is escaped text; with them goldmark drops it, and "<name>" is lost.
@@ -66,6 +68,8 @@ func markdown(text string) (template.HTML, error) {
 	return template.HTML(buf.String()), err //nolint:gosec // md escapes HTML and drops dangerous links
 }
 
+func total(c ticket.Counts) int { return c.Ready + c.Blocked + c.Claimed + c.Closed }
+
 type handler struct{ store *ticket.Store }
 
 // Handler serves the pages. The caller keeps ownership of store, and must not
@@ -77,9 +81,13 @@ func Handler(store *ticket.Store) http.Handler {
 	mux.HandleFunc("/{$}", h.boards)
 	mux.HandleFunc("/boards/{name}", h.board)
 	mux.HandleFunc("/tickets/{id}", h.ticket)
-	mux.HandleFunc("/style.css", func(w http.ResponseWriter, r *http.Request) {
-		http.ServeFileFS(w, r, files, "style.css")
-	})
+
+	for _, name := range []string{"style.css", "refresh.js", "icon.svg"} {
+		mux.HandleFunc("/"+name, func(w http.ResponseWriter, r *http.Request) {
+			http.ServeFileFS(w, r, files, name)
+		})
+	}
+
 	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
 		fail(w, http.StatusNotFound, "There is no such page.")
 	})
@@ -164,11 +172,11 @@ func (h handler) board(w http.ResponseWriter, r *http.Request) {
 	render(w, http.StatusOK, "board", struct {
 		Name    string
 		State   ticket.State
-		Total   int
+		Counts  ticket.Counts
 		Filters []filter
 		Tickets []ticket.Ticket
 	}{
-		name, state, c.Ready + c.Blocked + c.Claimed + c.Closed,
+		name, state, c,
 		[]filter{
 			{ticket.Ready, c.Ready},
 			{ticket.Blocked, c.Blocked},

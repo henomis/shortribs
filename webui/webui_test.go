@@ -106,8 +106,10 @@ func check(t *testing.T, s *ticket.Store, path string, status int, has, lacks []
 		}
 	}
 
+	// The page has one script of its own, and none from the text of agents.
+	rest := strings.Replace(body, `<script src="/refresh.js" defer></script>`, "", 1)
 	for _, s := range append(lacks, "<script") {
-		if strings.Contains(body, s) {
+		if strings.Contains(rest, s) {
 			t.Errorf("%s: unexpected %q in: %s", path, s, body)
 		}
 	}
@@ -123,7 +125,8 @@ func TestPages(t *testing.T) {
 
 	s := seed(t)
 	check(t, s, "/", 200, []string{
-		`<a href="/boards/b">b</a></th><td>1</td><td>1</td><td>1</td><td>1</td>`, `<a href="/boards/empty">`,
+		`<a href="/boards/b">b</a></th><td>1</td><td>1</td><td>1</td><td>1</td>`,
+		`<progress value="1" max="4" aria-hidden="true"></progress> 1 of 4 closed</td>`, `<td>No tickets yet</td>`, `<a href="/boards/empty">`,
 	}, nil)
 	check(t, s, "/boards/empty", 200, []string{"This board has no tickets yet"}, []string{"<table"})
 	check(t, s, "/boards/empty?state=ready", 200, []string{"This board has no ready tickets"}, nil)
@@ -133,26 +136,26 @@ func TestPages(t *testing.T) {
 		`<a href="/boards/b?state=blocked">blocked (1)</a>`,
 		`<a href="/boards/b?state=claimed">claimed (1)</a>`,
 		`<a href="/boards/b?state=closed">closed (1)</a>`,
-		`<td>1</td><th scope="row"><a href="/tickets/1">one` + escaped + `</a></th><td>closed</td>`,
-		`<td>claimed</td><td>impl` + escaped + `</td>`,
-		`<td>blocked</td><td></td><td><a href="/tickets/1">1</a>, <a href="/tickets/2">2</a></td>`,
-		`>four</a></th><td>ready</td>`,
+		`<td class="id">1</td><th scope="row"><a href="/tickets/1">one` + escaped + `</a></th><td class="state closed">closed</td>`,
+		`<td class="state claimed">claimed</td><td>impl` + escaped + `</td>`,
+		`<td class="state blocked">blocked</td><td></td><td><a href="/tickets/1">1</a>, <a href="/tickets/2">2</a></td>`,
+		`>four</a></th><td class="state ready">ready</td>`,
 	}, nil)
 	check(t, s, "/boards/b?state=claimed", 200, []string{
 		`<a href="/boards/b?state=claimed" aria-current="page">`, ">two</a>",
 	}, []string{">one", ">three", ">four"})
 
 	check(t, s, "/tickets/1", 200, []string{
-		"<h1>1 one" + escaped + "</h1>", `<div class="text"><p>done` + inText + "</p>\n</div>", "<dt>Closed</dt>",
-		`<h2 id="blocks">Blocks</h2>`, `<a href="/tickets/3">3 three</a> (blocked)`,
+		`<h1><span class="id">1</span> one` + escaped + "</h1>", `<div class="text"><p>done` + inText + "</p>\n</div>", "<dt>Closed</dt>",
+		`<h2 id="blocks">Blocks</h2>`, `<span class="id">3</span> three</a> <span class="state blocked">blocked</span>`,
 	}, []string{"Claimed by", `id="blockers"`, "/tickets/2"})
 	check(t, s, "/tickets/2", 200, []string{
-		`<a href="/boards/b">b</a>`, "<dd>claimed</dd>", "<dd>impl" + escaped + "</dd>",
+		`<a href="/boards/b">b</a>`, `<dd class="state claimed">claimed</dd>`, "<dd>impl" + escaped + "</dd>",
 		"<dt>Created</dt>", "<dt>Updated</dt>", " UTC</time>",
 		"<p>line 1\nline 2" + inText + "</p>",
 	}, []string{"<dt>Closed</dt>", `id="resolution"`})
 	check(t, s, "/tickets/3", 200, []string{
-		`<h2 id="blockers">Blockers</h2>`, `(closed)`, `<div class="text"><p>done` + inText, `2 two</a> (claimed)`,
+		`<h2 id="blockers">Blockers</h2>`, `<span class="state closed">closed</span>`, `<div class="text"><p>done` + inText, `<span class="id">2</span> two</a> <span class="state claimed">claimed</span>`,
 	}, []string{`id="blocks"`})
 }
 
@@ -271,7 +274,7 @@ func TestMethods(t *testing.T) {
 	}
 
 	for _, method := range []string{"POST", "PUT", "PATCH", "DELETE", "OPTIONS"} {
-		for _, path := range []string{"/", "/boards/b", "/tickets/1", "/style.css"} {
+		for _, path := range []string{"/", "/boards/b", "/tickets/1", "/style.css", "/refresh.js", "/icon.svg"} {
 			w := do(s, method, "localhost", path)
 			if w.Code != 405 || w.Header().Get("Allow") != "GET, HEAD" {
 				t.Errorf("%s %s: status %d, Allow %q", method, path, w.Code, w.Header().Get("Allow"))
@@ -315,13 +318,18 @@ func TestHost(t *testing.T) {
 func TestHeaders(t *testing.T) {
 	s := seed(t)
 
-	w := do(s, http.MethodGet, "localhost", "/style.css")
-	if w.Code != 200 || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/css") {
-		t.Errorf("style.css: status %d, Content-Type %q", w.Code, w.Header().Get("Content-Type"))
+	for path, want := range map[string]string{
+		"/style.css": "text/css", "/refresh.js": "text/javascript", "/icon.svg": "image/svg+xml",
+	} {
+		w := do(s, http.MethodGet, "localhost", path)
+		if w.Code != 200 || !strings.HasPrefix(w.Header().Get("Content-Type"), want) {
+			t.Errorf("%s: status %d, Content-Type %q", path, w.Code, w.Header().Get("Content-Type"))
+		}
 	}
 
 	for _, w := range []*httptest.ResponseRecorder{
-		w,
+		do(s, http.MethodGet, "localhost", "/style.css"),
+		do(s, http.MethodGet, "localhost", "/refresh.js"),
 		do(s, http.MethodGet, "localhost", "/"),
 		do(s, http.MethodGet, "localhost", "/nope"),
 		do(s, http.MethodPost, "localhost", "/"),

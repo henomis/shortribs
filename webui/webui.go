@@ -27,12 +27,44 @@ import (
 	"strconv"
 
 	ticket "github.com/henomis/shortribs"
+	"github.com/yuin/goldmark"
+	"github.com/yuin/goldmark/extension"
+	"github.com/yuin/goldmark/parser"
+	"github.com/yuin/goldmark/util"
 )
 
 //go:embed pages.html style.css
 var files embed.FS
 
-var pages = template.Must(template.ParseFS(files, "pages.html"))
+var pages = template.Must(template.New("").Funcs(template.FuncMap{"markdown": markdown}).ParseFS(files, "pages.html"))
+
+// md has the default parsers of goldmark except the two for raw HTML. Without
+// them HTML is escaped text; with them goldmark drops it, and "<name>" is lost.
+var md = goldmark.New(
+	goldmark.WithParser(parser.NewParser(
+		parser.WithBlockParsers(slices.DeleteFunc(parser.DefaultBlockParsers(), parsesHTML)...),
+		parser.WithInlineParsers(slices.DeleteFunc(parser.DefaultInlineParsers(), parsesHTML)...),
+		parser.WithParagraphTransformers(parser.DefaultParagraphTransformers()...),
+	)),
+	goldmark.WithExtensions(extension.GFM),
+	// The default is a style attribute, which the Content-Security-Policy blocks.
+	goldmark.WithRendererOptions(extension.WithTableCellAlignMethod(extension.TableCellAlignAttribute)),
+)
+
+func parsesHTML(p util.PrioritizedValue) bool {
+	return p.Value == any(parser.NewHTMLBlockParser()) || p.Value == any(parser.NewRawHTMLParser())
+}
+
+// markdown formats text that agents wrote, which is not trusted.
+// shortcut: some crafted text is slow or very large to render, limit the size
+// if Tickets ever hold text from outside the machine.
+func markdown(text string) (template.HTML, error) {
+	var buf bytes.Buffer
+
+	err := md.Convert([]byte(text), &buf)
+
+	return template.HTML(buf.String()), err //nolint:gosec // md escapes HTML and drops dangerous links
+}
 
 type handler struct{ store *ticket.Store }
 

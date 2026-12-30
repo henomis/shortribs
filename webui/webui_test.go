@@ -114,7 +114,10 @@ func check(t *testing.T, s *ticket.Store, path string, status int, has, lacks []
 }
 
 func TestPages(t *testing.T) {
-	const escaped = `&lt;script&gt;alert(&#34;x&#34;)&lt;/script&gt;`
+	const (
+		escaped = `&lt;script&gt;alert(&#34;x&#34;)&lt;/script&gt;`
+		inText  = `&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;`
+	)
 
 	check(t, newStore(t), "/", 200, []string{"There are no boards yet"}, []string{"<table"})
 
@@ -140,17 +143,70 @@ func TestPages(t *testing.T) {
 	}, []string{">one", ">three", ">four"})
 
 	check(t, s, "/tickets/1", 200, []string{
-		"<h1>1 one" + escaped + "</h1>", `<div class="text">done` + escaped + `</div>`, "<dt>Closed</dt>",
+		"<h1>1 one" + escaped + "</h1>", `<div class="text"><p>done` + inText + "</p>\n</div>", "<dt>Closed</dt>",
 		`<h2 id="blocks">Blocks</h2>`, `<a href="/tickets/3">3 three</a> (blocked)`,
 	}, []string{"Claimed by", `id="blockers"`, "/tickets/2"})
 	check(t, s, "/tickets/2", 200, []string{
 		`<a href="/boards/b">b</a>`, "<dd>claimed</dd>", "<dd>impl" + escaped + "</dd>",
 		"<dt>Created</dt>", "<dt>Updated</dt>", " UTC</time>",
-		"line 1\nline 2" + escaped,
+		"<p>line 1\nline 2" + inText + "</p>",
 	}, []string{"<dt>Closed</dt>", `id="resolution"`})
 	check(t, s, "/tickets/3", 200, []string{
-		`<h2 id="blockers">Blockers</h2>`, `(closed)`, `<div class="text">done` + escaped, `2 two</a> (claimed)`,
+		`<h2 id="blockers">Blockers</h2>`, `(closed)`, `<div class="text"><p>done` + inText, `2 two</a> (claimed)`,
 	}, []string{`id="blocks"`})
+}
+
+func TestMarkdown(t *testing.T) {
+	for _, tc := range []struct {
+		name, text string
+		has, lacks []string
+	}{
+		{"heading", "## Goal", []string{"<h2>Goal</h2>"}, nil},
+		{"list", "- a\n- b\n\n1. c", []string{"<ul>\n<li>a</li>\n<li>b</li>\n</ul>", "<ol>\n<li>c</li>"}, nil},
+		{"task list", "- [x] a\n- [ ] b", []string{
+			`<li><input checked="" disabled="" type="checkbox"> a</li>`, `<li><input disabled="" type="checkbox"> b</li>`,
+		}, nil},
+		{"table", "|a|b|\n|:-:|--:|\n|1|2|", []string{
+			`<th align="center">a</th>`, `<td align="center">1</td>`, `<td align="right">2</td>`,
+		}, []string{"style="}},
+		{"fenced code", "```go\na <b>\n  c\n```", []string{"<pre><code class=\"language-go\">a &lt;b&gt;\n  c\n</code></pre>"}, nil},
+		{"script block", "<script>\nalert(1)\n</script>\n\nafter", []string{"&lt;script&gt;", "<p>after</p>"}, nil},
+		{"inline HTML", `a <img src=x onerror="alert(1)"> b`, []string{`<p>a &lt;img src=x onerror=&quot;alert(1)&quot;&gt; b</p>`}, []string{"<img"}},
+		{"HTML block", `<div onclick="alert(1)">a</div>`, []string{"&lt;div onclick="}, []string{"<div onclick"}},
+		{"placeholder", "board create <name>", []string{"board create &lt;name&gt;"}, nil},
+		{"link", "[a](https://example.com) https://example.org", []string{
+			`<a href="https://example.com">a</a>`, `<a href="https://example.org">https://example.org</a>`,
+		}, nil},
+		{"javascript link", "[a](javascript:alert(1))", []string{`<a href="">a</a>`}, nil},
+		{"javascript mixed case", "[a](JaVaScRiPt:alert(1))", []string{`<a href="">a</a>`}, nil},
+		{"javascript entity", "[a](java&#115;cript&colon;alert(1))", []string{`<a href="">a</a>`}, nil},
+		{"javascript entity tab", "[a](java&#9;script:alert(1))", nil, []string{"java\tscript"}},
+		{"javascript leading control", "[a](&#1;javascript:alert(1))", nil, []string{"\"\x01javascript"}},
+		{"javascript autolink", "<javascript:alert(1)>", []string{`<a href="">`}, nil},
+		{"javascript reference", "[a]\n\n[a]: javascript:alert(1)", []string{`<a href="">a</a>`}, nil},
+		{"javascript image", "![a](javascript:alert(1))", []string{`<img src="" alt="a">`}, nil},
+		{"data link", "[a](data:text/html,x)", []string{`<a href="">a</a>`}, nil},
+		{"link title", `[a](/x '" onclick="alert(1)')`, []string{`title="&quot; onclick=&quot;alert(1)"`}, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newStore(t)
+			must(t, s.BoardCreate, ticket.BoardCreateInput{Name: "b"})
+			must(t, s.TicketCreate, ticket.CreateInput{Board: "b", Title: "**one**", Body: tc.text})
+			must(t, s.TicketCreate, ticket.CreateInput{Board: "b", Title: "two", BlockedBy: []int64{1}})
+
+			lacks := append([]string{`href="javascript`, `id="resolution"`}, tc.lacks...)
+			check(t, s, "/tickets/1", 200, tc.has, lacks)
+
+			// Titles are not markdown.
+			check(t, s, "/boards/b", 200, []string{">**one**</a>"}, nil)
+
+			// A Resolution, on its own Ticket and on the one it blocked.
+			must(t, s.TicketUpdate, ticket.UpdateInput{ID: 1, Body: new(string)})
+			must(t, s.TicketClose, ticket.CloseInput{ID: 1, Agent: "a", Resolution: tc.text})
+			check(t, s, "/tickets/1", 200, tc.has, append([]string{`href="javascript`, `id="body"`}, tc.lacks...))
+			check(t, s, "/tickets/2", 200, tc.has, append([]string{`href="javascript`}, tc.lacks...))
+		})
+	}
 }
 
 func TestErrorPages(t *testing.T) {

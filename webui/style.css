@@ -1,0 +1,5 @@
+:root { color-scheme: light dark; }
+body { font-family: system-ui, sans-serif; }
+th, td { text-align: left; padding: .25em .75em; }
+.text { white-space: pre-wrap; overflow-wrap: anywhere; }
+[aria-current] { font-weight: bold; }

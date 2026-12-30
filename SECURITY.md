@@ -26,3 +26,4 @@ shortribs keeps agents that work together from taking the same Ticket. It is not
 - **Every agent can do everything.** Any agent can edit or Release any open Ticket, and delete a Board. Agents are told to ask you before they delete one, but nothing enforces it.
 - **A Ticket is text that agents act on.** The title, body and Resolution that one agent writes are read by others. Do not put text you do not trust in a Ticket, or secrets.
 - **The database is a plain file.** `shortribs.db` is not encrypted. Anything that can read or write your repo's git directory can read or change it.
+- **`shortribs web` has no login.** While it runs, any program or user on this machine that can reach its port can read all the Tickets of the repo, even if they cannot read the file. They cannot change them there, and other machines cannot connect to it.

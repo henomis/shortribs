@@ -10,17 +10,18 @@ Module `github.com/henomis/shortribs`:
 |---|---|
 | root, `package ticket` | The library. Holds all rules. `Open(path)` returns a `Store` with one method per operation, each shaped `func(ctx, Input) (Output, error)` |
 | `mcpserver` | Registers every operation as a tool on a given MCP server, so it can be embedded in another one |
-| `cmd/shortribs` | The CLI. Parses flags into the same Input structs. `shortribs mcp` serves MCP over stdio |
+| `webui` | Read-only web pages that show the Boards and Tickets. `Handler(store)` returns an `http.Handler` |
+| `cmd/shortribs` | The CLI. Parses flags into the same Input structs. `shortribs mcp` serves MCP over stdio, `shortribs web` serves the web pages |
 
-- MCP and CLI are thin layers with no rules of their own. Both can be used on the same Board at the same time.
-- Importing only the library must not pull in the MCP SDK.
-- Dependencies: `modernc.org/sqlite` (no C compiler needed) and the official `github.com/modelcontextprotocol/go-sdk`. The CLI uses the standard `flag` package.
+- MCP, CLI and web pages are thin layers with no rules of their own. All can be used on the same Board at the same time.
+- Importing only the library must not pull in the MCP SDK or goldmark.
+- Dependencies: `modernc.org/sqlite` (no C compiler needed), the official `github.com/modelcontextprotocol/go-sdk`, and `github.com/yuin/goldmark` to format markdown on the web pages. The CLI uses the standard `flag` package.
 
 ## 2. Storage
 
 - One SQLite file per repo, `shortribs.db`, in the directory given by `git rev-parse --git-common-dir`. All worktrees share it, and it cannot be committed.
-- The path can be overridden: `Open(path)` in the library, `--db` in the CLI and in `shortribs mcp`. Outside a git repo the override is required.
-- No daemon. Every process opens the file itself.
+- The path can be overridden: `Open(path)` in the library, `--db` in the CLI, also in `shortribs mcp` and `shortribs web`. Outside a git repo the override is required.
+- No daemon. Every process opens the file itself. `shortribs web` is one more such process, and no operation needs it.
 - Every operation is atomic across processes: a check and the change that depends on it happen in one write transaction. Use immediate transactions and a busy timeout.
 
 ## 3. Data
@@ -107,13 +108,33 @@ shortribs ticket create --board login-page --title "Add form" --blocked-by 3,4 -
 shortribs ticket claim --board login-page --agent impl-1
 shortribs ticket close 5 --agent impl-1 --resolution "done in abc123"
 shortribs mcp
+shortribs web
 ```
 
 - The Board name in `board create|delete` and the Ticket id are positional. Flags may come before or after them.
 - `--body -` reads the body from stdin.
-- Output is short text, or with `--json` the same structure MCP returns.
+- Output is short text, or with `--json` the same structure MCP returns. `mcp` and `web` are not operations: they have no `--json` and no MCP tool.
 - Errors go to stderr with a non-zero exit code.
 - `shortribs --version` prints the version. The MCP server gives the same one to its clients.
+
+### Web pages
+
+`shortribs web` shows the Boards and Tickets to a person in a browser. It runs in the foreground, only while someone wants to look, until Ctrl-C.
+
+| Page | Shows |
+|---|---|
+| `/` | All Boards, with counts per state and progress |
+| `/boards/<name>` | The Board's Tickets, oldest first. `?state=ready` shows only one state |
+| `/tickets/<id>` | The full Ticket, and the Tickets it blocks |
+
+- The pages are read-only: a request that is not GET or HEAD is refused.
+- It listens on 127.0.0.1 only, on port 4680 or the one given with `--port`. `--port 0` takes any free port. No flag changes the address. If it cannot open the port, it exits with an error that suggests `--port`.
+- It prints the address when the port is open. It does not open a browser.
+- A request whose Host is not `127.0.0.1`, `localhost` or `[::1]` is refused, so that another website cannot read the pages through the browser.
+- There is no login: any program or user on the machine can read the pages.
+- Bodies and Resolutions are formatted markdown. They are not trusted: HTML in them is shown as text, and links that would run a script do not work.
+- The pages load nothing from other hosts, including images in a body.
+- An open page updates itself about every 5 seconds while it is visible. If it cannot, it keeps its content and says that it is not up to date. Without JavaScript the pages work, but do not update themselves.
 
 ## 6. Acceptance criteria
 
@@ -130,7 +151,10 @@ shortribs mcp
 11. Two worktrees of one repo see the same Tickets, and `git status` stays clean.
 12. Every MCP tool has a matching CLI command with matching fields, checked by a test.
 13. The library package does not depend on the MCP SDK.
+14. `shortribs web` shows a Ticket that another process creates after it started, and Ctrl-C stops it with exit code 0.
+15. The web pages refuse every method except GET and HEAD, and every foreign Host.
+16. HTML and script links in a Ticket do not reach a web page as working HTML.
 
 ## 7. Out of scope
 
-Several machines, authentication, priority, tags, comments, reopening, automatic expiry of Claims or Boards, a waiting call, web or terminal UI, shell completion, config files, an agent-name environment variable.
+Several machines, authentication, priority, tags, comments, reopening, automatic expiry of Claims or Boards, a waiting call, a web page that changes anything, a terminal UI, shell completion, config files, an agent-name environment variable.

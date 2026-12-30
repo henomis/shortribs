@@ -13,7 +13,7 @@
 // limitations under the License.
 
 // Command shortribs offers the operations of the ticket library on the command
-// line, and as an MCP server over stdio.
+// line and as an MCP server over stdio, and shows the tickets as web pages.
 package main
 
 import (
@@ -23,23 +23,32 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net"
+	"net/http"
 	"os"
+	"os/signal"
 	"reflect"
 	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	ticket "github.com/henomis/shortribs"
 	"github.com/henomis/shortribs/mcpserver"
+	"github.com/henomis/shortribs/webui"
 )
 
 const (
 	mcpCommand = "mcp"
+	webCommand = "web"
 	bodyField  = "body"
 	maxWords   = 2 // in the name of a command
+
+	headerTimeout = 5 * time.Second // for a client of the web pages to send its request
 )
 
 type command struct {
@@ -87,14 +96,51 @@ var commands = []command{
 		"It must be claimed by the agent, or be ready. If a blocked ticket is not needed, remove its blockers first.\n"+
 		"Closing unblocks dependent tickets, whatever the resolution says. Shows the tickets this made ready.",
 		(*ticket.Store).TicketClose),
-	{mcpCommand, "Serve all the other commands as MCP tools over stdio.", &struct{}{}, serveMCP},
+	{mcpCommand, "Serve the board and ticket commands as MCP tools over stdio.", &struct{}{}, serveMCP},
+	{webCommand, "Show the boards and tickets as read-only web pages, until Ctrl-C.\n" +
+		"Only programs on this machine can open them.", &web, serveWeb},
 }
+
+var web = struct {
+	Port int64 `json:"port,omitempty" jsonschema:"port to listen on, 0 for any free one (default 4680)"`
+}{4680}
 
 func serveMCP(ctx context.Context, s *ticket.Store) (any, error) {
 	server := mcp.NewServer(&mcp.Implementation{Name: "shortribs", Version: version()}, nil)
 	mcpserver.Register(server, s)
 
 	return nil, server.Run(ctx, &mcp.StdioTransport{})
+}
+
+func serveWeb(ctx context.Context, s *ticket.Store) (any, error) {
+	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	listener, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", web.Port))
+	if err != nil {
+		return nil, fmt.Errorf("%w (use --port to choose another port)", err)
+	}
+
+	server := &http.Server{Handler: webui.Handler(s), ReadHeaderTimeout: headerTimeout}
+	failed := make(chan error, 1)
+
+	go func() { failed <- server.Serve(listener) }()
+
+	fmt.Printf("http://%s  (Ctrl-C to stop)\n", listener.Addr())
+
+	select {
+	case err = <-failed:
+		return nil, err
+	case <-ctx.Done():
+	}
+
+	// A page still loading gets a moment to finish, then the exit cuts it off.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
+	defer cancel()
+
+	_ = server.Shutdown(ctx)
+
+	return nil, nil
 }
 
 // released is the version of a released binary, set when it is built.
@@ -253,7 +299,7 @@ func (c command) exec(args []string) error {
 	db := flags.String("db", "", "database `file` (default shortribs.db in the git directory shared by all worktrees)")
 
 	asJSON := new(bool)
-	if c.tool != mcpCommand {
+	if c.tool != mcpCommand && c.tool != webCommand {
 		flags.BoolVar(asJSON, "json", false, "print the same JSON structure that the MCP tool returns")
 	}
 

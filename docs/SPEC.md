@@ -127,6 +127,7 @@ shortribs web
 | `/boards/<name>` | The Board's Tickets, oldest first. `?state=ready` shows only one state |
 | `/tickets/<id>` | The full Ticket, and the Tickets it blocks |
 
+- Each of these pages shows the absolute path of the database file, to tell which repo its Boards belong to.
 - The pages are read-only: a request that is not GET or HEAD is refused.
 - It listens on 127.0.0.1 only, on port 4680 or the one given with `--port`. `--port 0` takes any free port. No flag changes the address. If it cannot open the port, it exits with an error that suggests `--port`.
 - It prints the address when the port is open. It does not open a browser.

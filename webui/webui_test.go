@@ -124,6 +124,10 @@ func TestPages(t *testing.T) {
 	check(t, newStore(t), "/", 200, []string{"There are no boards yet"}, []string{"<table"})
 
 	s := seed(t)
+	for _, path := range []string{"/", "/boards/b", "/tickets/1"} {
+		check(t, s, path, 200, []string{"Database: <code>" + s.Path() + "</code>"}, nil)
+	}
+
 	check(t, s, "/", 200, []string{
 		`<a href="/boards/b">b</a></th><td>1</td><td>1</td><td>1</td><td>1</td>`,
 		`<progress value="1" max="4" aria-hidden="true"></progress> 1 of 4 closed</td>`, `<td>No tickets yet</td>`, `<a href="/boards/empty">`,
@@ -309,8 +313,8 @@ func TestHost(t *testing.T) {
 			t.Errorf("Host %q: status %d, want %d", host, w.Code, status)
 		}
 
-		if status == 403 && strings.Contains(w.Body.String(), "three") {
-			t.Errorf("Host %q: the page shows tickets", host)
+		if status == 403 && (strings.Contains(w.Body.String(), "three") || strings.Contains(w.Body.String(), s.Path())) {
+			t.Errorf("Host %q: the page shows tickets or the database path", host)
 		}
 	}
 }

@@ -58,6 +58,7 @@ progress::-moz-progress-bar { background: var(--ink); }
 }
 .check > * + * { margin-top: 0.75rem; }
 .check p { margin-bottom: 0; }
+.db { font-size: 0.875rem; color: var(--soft); }
 .crumbs a { display: inline-block; padding-block: 0.15rem; }
 .crumbs a + a::before { content: "/"; content: "/" / ""; display: inline-block; margin-inline: 0.5rem; color: var(--soft); }
 .filter ul { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; list-style: none; margin: 0; padding: 0; }

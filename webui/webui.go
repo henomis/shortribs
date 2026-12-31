@@ -129,7 +129,10 @@ func (h handler) boards(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	render(w, http.StatusOK, "boards", out.Boards)
+	render(w, http.StatusOK, "boards", struct {
+		DB     string
+		Boards []ticket.Board
+	}{h.store.Path(), out.Boards})
 }
 
 // filter is a link that shows only the Tickets in one State.
@@ -170,13 +173,14 @@ func (h handler) board(w http.ResponseWriter, r *http.Request) {
 
 	c := all.Boards[i].Counts
 	render(w, http.StatusOK, "board", struct {
+		DB      string
 		Name    string
 		State   ticket.State
 		Counts  ticket.Counts
 		Filters []filter
 		Tickets []ticket.Ticket
 	}{
-		name, state, c,
+		h.store.Path(), name, state, c,
 		[]filter{
 			{ticket.Ready, c.Ready},
 			{ticket.Blocked, c.Blocked},
@@ -220,8 +224,9 @@ func (h handler) ticket(w http.ResponseWriter, r *http.Request) {
 	render(w, http.StatusOK, "ticket", struct {
 		ticket.FullTicket
 
+		DB     string
 		Blocks []ticket.Ticket
-	}{t, blocks})
+	}{t, h.store.Path(), blocks})
 }
 
 // ticketMissing tells an unknown Ticket from a failed read, which the errors

@@ -25,16 +25,19 @@
 {{define "crumbs"}}<nav class="crumbs" aria-label="Breadcrumb"><a href="/">All boards</a>{{with .}}<a href="/boards/{{.}}">{{.}}</a>{{end}}</nav>
 {{end}}
 
+{{define "db"}}<p class="db">Database: <code>{{.}}</code></p>
+{{end}}
+
 {{define "progress"}}{{with total .}}<progress value="{{$.Closed}}" max="{{.}}" aria-hidden="true"></progress> {{$.Closed}} of {{.}} closed{{else}}No tickets yet{{end}}{{end}}
 
 {{define "boards"}}{{template "top" "Boards"}}<header class="check">
 <h1>Boards</h1>
-</header>
+{{template "db" .DB}}</header>
 <div class="page">
-{{if .}}<table class="list boards">
+{{if .Boards}}<table class="list boards">
 <thead><tr><th scope="col">Board</th><th scope="col">Ready</th><th scope="col">Blocked</th><th scope="col">Claimed</th><th scope="col">Closed</th><th scope="col">Progress</th></tr></thead>
 <tbody>
-{{range .}}<tr data-key="{{.Name}}"><th scope="row"><a href="/boards/{{.Name}}">{{.Name}}</a></th><td>{{.Counts.Ready}}</td><td>{{.Counts.Blocked}}</td><td>{{.Counts.Claimed}}</td><td>{{.Counts.Closed}}</td><td>{{template "progress" .Counts}}</td></tr>
+{{range .Boards}}<tr data-key="{{.Name}}"><th scope="row"><a href="/boards/{{.Name}}">{{.Name}}</a></th><td>{{.Counts.Ready}}</td><td>{{.Counts.Blocked}}</td><td>{{.Counts.Claimed}}</td><td>{{.Counts.Closed}}</td><td>{{template "progress" .Counts}}</td></tr>
 {{end}}</tbody>
 </table>
 {{else}}<p>There are no boards yet. Create one with <code>shortribs board create NAME</code>.</p>
@@ -42,7 +45,7 @@
 
 {{define "board"}}{{template "top" .Name}}<header class="check">
 {{template "crumbs"}}<h1>{{.Name}}</h1>
-<p>{{template "progress" .Counts}}</p>
+{{template "db" .DB}}<p>{{template "progress" .Counts}}</p>
 <nav class="filter" aria-label="Filter by state">
 <ul>
 <li><a href="/boards/{{.Name}}"{{if not .State}} aria-current="page"{{end}}>all ({{total .Counts}})</a></li>
@@ -63,7 +66,7 @@
 
 {{define "ticket"}}{{template "top" (printf "%d %s" .ID .Title)}}<header class="check">
 {{template "crumbs" .Board}}<h1><span class="id">{{.ID}}</span> {{.Title}}</h1>
-<dl class="facts">
+{{template "db" .DB}}<dl class="facts">
 <div data-key="state"><dt>State</dt><dd class="state {{.State}}">{{.State}}</dd></div>
 {{with .ClaimedBy}}<div data-key="claim"><dt>Claimed by</dt><dd>{{.}}</dd></div>
 {{end}}<div data-key="created"><dt>Created</dt><dd>{{template "time" .CreatedAt}}</dd></div>

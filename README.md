@@ -74,7 +74,7 @@ $ shortribs web
 http://127.0.0.1:4680  (Ctrl-C to stop)
 ```
 
-Open the address to see the Boards and their Tickets, with the bodies as formatted markdown. The pages are read-only and update themselves while you look. Only this machine can open them. Use `--port` for another port.
+Open the address to see the Boards and their Tickets, with the bodies as formatted markdown. The pages are read-only and update themselves while you look. Only this machine can open them, unless you use `--host 0.0.0.0`: then anyone who can reach your machine can read them, with no login. Use `--port` for another port.
 
 ## Good to know
 

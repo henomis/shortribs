@@ -232,10 +232,12 @@ http://127.0.0.1:4680  (Ctrl-C to stop)</pre>
       </ul>
       <p>An open page updates itself about every 5 seconds while it is visible. If <code>shortribs web</code> stops, the page keeps what it shows and says that it is not up to date.</p>
       <p>The pages are read-only: to change a ticket, use a command or an agent. Images from other sites are not loaded.</p>
-      <p>Other machines cannot open the pages. There is no login, so any program or user on this machine can read them while the command runs.</p>
+      <p>There is no login, so any program or user on this machine can read the pages while the command runs. Other machines cannot open them, unless you use <code>--host</code>.</p>
+      <p>With <code>shortribs web --host 0.0.0.0</code>, open <code>http://</code>, the IP address of the machine and <code>:4680</code> from another one. A machine name does not work. Anyone who can reach that address can read the pages, and the connection is not encrypted: use it only on a network you trust.</p>
       <div class="table"><table>
         <thead><tr><th>Flag</th><th>What it does</th></tr></thead>
         <tbody>
+          <tr><td><code>--host</code></td><td>Listens on this IP address instead of 127.0.0.1. <code>0.0.0.0</code> lets other machines read the pages</td></tr>
           <tr><td><code>--port</code></td><td>Uses this port instead of 4680. <code>0</code> takes any free one</td></tr>
           <tr><td><code>--db</code></td><td>Shows this database file instead of the one of the repo</td></tr>
         </tbody>

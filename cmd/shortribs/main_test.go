@@ -498,6 +498,9 @@ func TestErrors(t *testing.T) {
 	c.fail("either id or board is required", "ticket", "claim", "0", "--board", "b", "--agent", "a")
 	c.fail("ticket 0 not found", "ticket", "claim", "0", "--agent", "a")
 	c.fail("blocked-by", "ticket", "create", "--board", "b", "--title", "t", "--blocked-by", "1,x")
+	c.fail("--host must be an IP address", "web", "--host", "")
+	c.fail("--host must be an IP address", "web", "--host", "example.com")
+	c.fail("--host", "web", "--host", "192.0.2.1", "--port", "0") // not an address of this machine
 	c.fail("--port", "web", "--port", "70000")
 	c.fail("--port", "web", "--port", "-1")
 	c.fail("invalid value \"x\" for flag -port", "web", "--port", "x")

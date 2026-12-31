@@ -25,6 +25,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"os/signal"
 	"reflect"
@@ -98,12 +99,13 @@ var commands = []command{
 		(*ticket.Store).TicketClose),
 	{mcpCommand, "Serve the board and ticket commands as MCP tools over stdio.", &struct{}{}, serveMCP},
 	{webCommand, "Show the boards and tickets as read-only web pages, until Ctrl-C.\n" +
-		"Only programs on this machine can open them.", &web, serveWeb},
+		"Only programs on this machine can open them, unless --host says otherwise. There is no login.", &web, serveWeb},
 }
 
 var web = struct {
-	Port int64 `json:"port,omitempty" jsonschema:"port to listen on, 0 for any free one (default 4680)"`
-}{4680}
+	Host string `json:"host,omitempty" jsonschema:"IP address to listen on, 0.0.0.0 for all (default 127.0.0.1)"`
+	Port int64  `json:"port,omitempty" jsonschema:"port to listen on, 0 for any free one (default 4680)"`
+}{"127.0.0.1", 4680}
 
 func serveMCP(ctx context.Context, s *ticket.Store) (any, error) {
 	server := mcp.NewServer(&mcp.Implementation{Name: "shortribs", Version: version()}, nil)
@@ -116,9 +118,14 @@ func serveWeb(ctx context.Context, s *ticket.Store) (any, error) {
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	listener, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", web.Port))
+	// An empty host would listen on every address, and the pages refuse most names.
+	if _, err := netip.ParseAddr(web.Host); err != nil {
+		return nil, fmt.Errorf("--host must be an IP address, such as 127.0.0.1 or 0.0.0.0, not %q", web.Host)
+	}
+
+	listener, err := net.Listen("tcp", net.JoinHostPort(web.Host, strconv.FormatInt(web.Port, 10)))
 	if err != nil {
-		return nil, fmt.Errorf("%w (use --port to choose another port)", err)
+		return nil, fmt.Errorf("%w (use --port or --host to choose another address)", err)
 	}
 
 	server := &http.Server{Handler: webui.Handler(s), ReadHeaderTimeout: headerTimeout}

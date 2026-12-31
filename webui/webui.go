@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"html/template"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"slices"
 	"strconv"
@@ -105,9 +106,10 @@ func protect(next http.Handler) http.Handler {
 		w.Header().Set("Cache-Control", "no-store")
 
 		// A site that points its own name at this machine (DNS rebinding) sends that name as Host.
+		// An IP address cannot be pointed elsewhere, so any is fine.
 		host := (&url.URL{Host: r.Host}).Hostname()
-		if !slices.Contains([]string{"127.0.0.1", "localhost", "::1"}, host) {
-			fail(w, http.StatusForbidden, "Open this page with the address 127.0.0.1 or localhost.")
+		if _, err := netip.ParseAddr(host); err != nil && host != "localhost" {
+			fail(w, http.StatusForbidden, "Open this page with an IP address or localhost, not another name.")
 			return
 		}
 

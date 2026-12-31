@@ -129,10 +129,11 @@ shortribs web
 
 - Each of these pages shows the absolute path of the database file, to tell which repo its Boards belong to.
 - The pages are read-only: a request that is not GET or HEAD is refused.
-- It listens on 127.0.0.1 only, on port 4680 or the one given with `--port`. `--port 0` takes any free port. No flag changes the address. If it cannot open the port, it exits with an error that suggests `--port`.
+- It listens on 127.0.0.1, or on the IP address given with `--host`. `--host 0.0.0.0` listens on every address of the machine, IPv6 too, so other machines can read the pages. A name or an empty value is refused.
+- It uses port 4680 or the one given with `--port`. `--port 0` takes any free port. If it cannot open the port, it exits with an error that suggests `--port` or `--host`.
 - It prints the address when the port is open. It does not open a browser.
-- A request whose Host is not `127.0.0.1`, `localhost` or `[::1]` is refused, so that another website cannot read the pages through the browser.
-- There is no login: any program or user on the machine can read the pages.
+- A request whose Host is a name other than `localhost`, not an IP address, is refused, so that another website cannot read the pages through the browser.
+- There is no login: any program or user on the machine can read the pages, and with `--host` anyone who can reach the address. The connection is not encrypted.
 - Bodies and Resolutions are formatted markdown. They are not trusted: HTML in them is shown as text, and links that would run a script do not work.
 - The pages load nothing from other hosts, including images in a body.
 - An open page updates itself about every 5 seconds while it is visible. If it cannot, it keeps its content and says that it is not up to date. Without JavaScript the pages work, but do not update themselves.
@@ -153,7 +154,7 @@ shortribs web
 12. Every MCP tool has a matching CLI command with matching fields, checked by a test.
 13. The library package does not depend on the MCP SDK.
 14. `shortribs web` shows a Ticket that another process creates after it started, and Ctrl-C stops it with exit code 0.
-15. The web pages refuse every method except GET and HEAD, and every foreign Host.
+15. The web pages refuse every method except GET and HEAD, and every Host that is a name other than `localhost`.
 16. HTML and script links in a Ticket do not reach a web page as working HTML.
 
 ## 7. Out of scope

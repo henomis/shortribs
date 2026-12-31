@@ -303,8 +303,8 @@ func TestHost(t *testing.T) {
 		"127.0.0.1.evil.com":  403,
 		"localhost:80.evil":   403,
 		"localhost@evil.com":  403,
-		"192.168.1.10:4680":   403,
-		"[::2]:4680":          403,
+		"192.168.1.10:4680":   200,
+		"[::2]:4680":          200,
 		"evil.com:127.0.0.1":  403,
 		"evil.com/@localhost": 403,
 	} {

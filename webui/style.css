@@ -1,0 +1,154 @@
+/* The paper of web/site.css, at the size of a working tool. Green is the guest
+   check, canary its carbon copy (what comes back: a Resolution), red the number
+   printed on it. No web fonts and no data: URLs: the CSP blocks both. */
+:root {
+  --field: #cfe5cf;
+  --page: #ffffff;
+  --shade: #eef5ee;
+  --line: #b5cdb8;
+  --ink: #12322a;
+  --soft: #456056;
+  --red: #b8152b;
+  --focus: #b8152b;
+  --copy: #fff2b5;
+  --display: "Sofia Sans Extra Condensed", "Arial Narrow", "Liberation Sans Narrow", "Roboto Condensed", sans-serif;
+  --body: "Sofia Sans", system-ui, sans-serif;
+  --mono: ui-monospace, Menlo, Consolas, monospace;
+  --gutter: clamp(1rem, 4vw, 3rem);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --field: #1d4638; --page: #0f2620; --shade: #15312a; --line: #35574b;
+    --ink: #e4f0e4; --soft: #a9c3b5; --red: #ff9aa6; --focus: #ffe169; --copy: #3b3714;
+    color-scheme: dark;
+  }
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+/* The scroll padding keeps a focused link clear of #notice. */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scroll-padding-bottom: 5rem; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 400 1rem/1.5 var(--body); overflow-wrap: anywhere; }
+a { color: inherit; text-decoration-color: var(--red); text-underline-offset: 0.2em; }
+a:hover { color: var(--red); }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+::selection { background: #ffe169; color: #12322a; }
+h1, h2 { font-family: var(--display); line-height: 1.1; margin: 0; text-wrap: balance; }
+h1 { font-size: clamp(1.75rem, 1.4rem + 2vw, 2.25rem); font-weight: 800; }
+h2 { font-size: 1.5rem; font-weight: 700; margin-bottom: 0.5rem; }
+code, pre { font-family: var(--mono); font-size: 0.875em; }
+code { background: color-mix(in srgb, currentColor 9%, transparent); padding: 0.1em 0.3em; }
+progress { appearance: none; width: 8rem; height: 0.75rem; border: 1px solid var(--ink); background: var(--page); margin-right: 0.35rem; vertical-align: -0.05em; }
+progress::-webkit-progress-bar { background: var(--page); }
+progress::-webkit-progress-value { background: var(--ink); }
+progress::-moz-progress-bar { background: var(--ink); }
+
+.bar, .check, .page { padding-inline: max(var(--gutter), (100% - 72rem) / 2); }
+.bar, .check { background: var(--field); }
+.bar { padding-block: 0.75rem 0.5rem; }
+.bar a { display: inline-flex; align-items: center; gap: 0.4rem; font: 800 1.375rem/1 var(--display); text-decoration: none; }
+.bar a::before { content: ""; width: 0.94rem; height: 1.25rem; background: url(/icon.svg) center / contain no-repeat; }
+
+/* The top of every page is a guest check, torn off at the bottom. */
+.check {
+  padding-block: 0.25rem 1.75rem;
+  --tooth: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / 1rem 100%;
+  -webkit-mask: linear-gradient(#000 0 0) top / 100% calc(100% - 0.5rem) no-repeat, var(--tooth);
+  mask: linear-gradient(#000 0 0) top / 100% calc(100% - 0.5rem) no-repeat, var(--tooth);
+}
+.check > * + * { margin-top: 0.75rem; }
+.check p { margin-bottom: 0; }
+.db { font-size: 0.875rem; color: var(--soft); }
+.crumbs a { display: inline-block; padding-block: 0.15rem; }
+.crumbs a + a::before { content: "/"; content: "/" / ""; display: inline-block; margin-inline: 0.5rem; color: var(--soft); }
+.filter ul { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; list-style: none; margin: 0; padding: 0; }
+.filter a { display: inline-block; padding-block: 0.2rem; text-decoration-color: transparent; text-decoration-thickness: 3px; text-underline-offset: 0.35em; }
+.filter a:hover, .filter a[aria-current] { text-decoration-color: var(--red); }
+.filter a[aria-current] { font-weight: 700; }
+.facts { display: flex; flex-wrap: wrap; gap: 0.5rem 2rem; margin-bottom: 0; }
+.facts dt { font-size: 0.875rem; color: var(--soft); }
+.facts dd { margin: 0; }
+.id { color: var(--red); }
+
+.page { padding-block: 1.25rem 3rem; }
+
+/* A State is a word and a sign: the circle fills up as the work goes on, a barred square waits. */
+.state::before {
+  content: ""; display: inline-block; width: 0.75em; height: 0.75em; margin-right: 0.4em;
+  border: 2px solid; border-radius: 50%; vertical-align: -0.05em;
+}
+.claimed::before { background: linear-gradient(90deg, currentColor 50%, transparent 50%); }
+.closed::before { background: currentColor; }
+.blocked::before { border-radius: 0; background: linear-gradient(transparent 33%, currentColor 33% 67%, transparent 67%); }
+
+/* Lists of Boards and Tickets */
+.list { width: 100%; border-collapse: collapse; }
+.list th, .list td { padding: 0.6rem 1.25rem 0.6rem 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+.list :is(th, td):last-child { padding-right: 0; }
+.list thead th { font-size: 0.875rem; font-weight: 400; color: var(--soft); white-space: nowrap; }
+.list tbody th { font-weight: 600; }
+.list tbody tr:hover { background: var(--shade); }
+.list a { text-decoration-color: transparent; }
+.list a:hover, .list td a { text-decoration-color: var(--red); }
+.boards tbody th { width: 40%; font: 700 1.375rem/1.1 var(--display); }
+.boards tr > :last-child { white-space: nowrap; }
+.tickets th[scope="row"] { width: 55%; }
+.tickets :is(.id, .state, td a) { white-space: nowrap; }
+
+@media (max-width: 44rem) {
+  /* Each row becomes a block that wraps, with words in place of the column headings. */
+  .list, .list tbody { display: block; }
+  .list thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .list tbody tr { display: flex; flex-wrap: wrap; gap: 0.2rem 1rem; padding-block: 0.7rem; border-bottom: 1px solid var(--line); }
+  .list tbody :is(th, td) { padding: 0; border: 0; }
+  /* Out of the flow, but still a cell for screen readers. */
+  .list td:empty { position: absolute; }
+  .boards tbody th, .boards td:last-child { width: 100%; }
+  .boards td:nth-child(2)::after { content: " ready"; }
+  .boards td:nth-child(3)::after { content: " blocked"; }
+  .boards td:nth-child(4)::after { content: " claimed"; }
+  .boards td:nth-child(5)::after { content: " closed"; }
+  .tickets tbody tr { padding-left: 2.75rem; position: relative; }
+  .tickets td:first-child { position: absolute; left: 0; }
+  .tickets th[scope="row"] { width: 100%; }
+  .tickets td:nth-child(4):not(:empty)::before { content: "by "; }
+  .tickets td:nth-child(5):not(:empty)::before { content: "blockers: "; }
+}
+
+/* One Ticket */
+.ticket { display: grid; gap: 2rem 3rem; }
+.ticket > * { min-width: 0; }
+/* Not a margin-top: if a section above changed the margin of the next one, browsers would lose the reading position. */
+.ticket section:not(:last-child) { margin-bottom: 2rem; }
+.ticket aside section > ul { list-style: none; margin: 0; padding: 0; }
+.ticket aside section > ul > li { padding-block: 0.6rem; border-top: 1px solid var(--line); }
+.ticket aside .state { display: block; font-size: 0.875rem; }
+.ticket aside .text { margin-top: 0.4rem; padding: 0.5rem 0.75rem; background: var(--copy); font-size: 0.9375rem; }
+@media (min-width: 64rem) { .ticket:has(aside) { grid-template-columns: minmax(0, 46rem) minmax(0, 1fr); } }
+.copy { max-width: 46rem; padding: 1rem 1.25rem; background: var(--copy); }
+
+/* Markdown. Its headings stay below the h2 of the page. */
+.text { max-width: 46rem; overflow-x: auto; }
+.text > :first-child { margin-top: 0; }
+.text > :last-child { margin-bottom: 0; }
+.text :is(h1, h2, h3, h4, h5, h6) { font: 700 1rem/1.3 var(--body); margin: 1.5em 0 0.5em; }
+.text h1 { font-size: 1.25rem; }
+.text h2 { font-size: 1.125rem; }
+.text :is(p, ul, ol, pre, table, blockquote) { margin: 0 0 0.9em; }
+.text :is(ul, ol) { padding-left: 1.5rem; }
+.text li :is(ul, ol) { margin-bottom: 0; }
+.text li:has(> input, > p > input) { list-style: none; }
+.text :is(li, li > p) > input { appearance: none; width: 0.85em; height: 0.85em; margin: 0 0.5em 0 -1.35em; border: 2px solid; border-radius: 0; color: inherit; vertical-align: -0.08em; }
+.text :is(li, li > p) > input:checked { background: linear-gradient(currentColor 0 0) center / 60% 60% no-repeat; }
+.text pre { padding: 0.75rem 1rem; overflow-x: auto; overflow-wrap: normal; background: color-mix(in srgb, currentColor 7%, transparent); line-height: 1.45; }
+.text pre code { padding: 0; background: none; font-size: 1em; }
+.text blockquote { padding-left: 1rem; border-left: 3px solid var(--line); color: var(--soft); }
+.text hr { border: 0; border-top: 1px solid var(--line); margin-block: 1.5em; }
+.text table { border-collapse: collapse; overflow-wrap: normal; }
+.text :is(th, td) { padding: 0.35rem 0.75rem; border: 1px solid var(--line); vertical-align: top; }
+.text img { max-width: 100%; }
+th:not([align]) { text-align: left; }
+
+/* Says that the page is not up to date. It stays in view and moves nothing above it. */
+#notice { position: sticky; bottom: 0; margin: 0; background: var(--ink); color: var(--page); }
+#notice:not(:empty) { padding: 0.6rem var(--gutter); }

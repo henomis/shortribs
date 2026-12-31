@@ -11,3 +11,4 @@ Several agent processes must see the same live tickets, and exactly one may win 
 
 - All agents must be on one machine. Supporting several would need a different design.
 - The file lives in the git common directory, so every worktree finds it and it cannot be committed.
+- `shortribs web` is an HTTP server, but only for a person who wants to look. It opens the same file, and no agent depends on it.

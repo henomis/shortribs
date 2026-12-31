@@ -10,7 +10,7 @@ Rules for any coding agent that works on shortribs. Read them before you change 
 
 ## Code
 
-- All rules live in the library, `package ticket`. The MCP server and the CLI are thin layers with no rules of their own.
+- All rules live in the library, `package ticket`. The MCP server, the CLI and the web pages are thin layers with no rules of their own. The web pages are read-only.
 - The library must not import the MCP SDK.
 - A check and the change that depends on it go in one write transaction.
 - Every MCP tool has a CLI command with the same name and fields. A test checks it.

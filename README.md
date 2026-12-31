@@ -15,7 +15,7 @@ The idea came to me while I was preparing short ribs for dinner. I wrote a [spec
 - **Needs no server.** Every process opens the same SQLite file, `shortribs.db`, in the repo's shared git directory. All worktrees see it, and it cannot be committed.
 - **Works from anywhere:** an MCP server, a CLI and a Go library, with the same operations and rules, on the same Board at the same time.
 
-There is no priority, tag, comment or web UI, and it does not work across machines. For a lasting record of your work, use an issue tracker.
+There is no priority, tag or comment, and it does not work across machines. For a lasting record of your work, use an issue tracker.
 
 ## Install
 
@@ -65,7 +65,16 @@ now ready:
 
 `--body -` reads a Ticket's body from stdin, and `--json` prints what the MCP tool returns. `shortribs --help` lists every command, and `shortribs <command> --help` shows its flags.
 
-Each command is also an MCP tool: `shortribs ticket claim` is `ticket_claim`, and `--blocked-by` is the field `blocked_by`.
+Each board and ticket command is also an MCP tool: `shortribs ticket claim` is `ticket_claim`, and `--blocked-by` is the field `blocked_by`.
+
+## In the browser
+
+```console
+$ shortribs web
+http://127.0.0.1:4680  (Ctrl-C to stop)
+```
+
+Open the address to see the Boards and their Tickets, with the bodies as formatted markdown. The pages are read-only and update themselves while you look. Only this machine can open them, unless you use `--host 0.0.0.0`: then anyone who can reach your machine can read them, with no login. Use `--port` for another port.
 
 ## Good to know
 

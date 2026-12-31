@@ -15,17 +15,21 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
+	"io"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -206,8 +210,8 @@ func TestCommandsMatchTools(t *testing.T) {
 	}
 
 	for _, cmd := range commands {
-		if cmd.tool == "mcp" {
-			continue
+		if cmd.tool == "mcp" || cmd.tool == "web" {
+			continue // they serve the operations, they are not operations
 		}
 
 		flags, positional, required := cmd.fields()
@@ -258,6 +262,11 @@ func TestHelp(t *testing.T) {
 
 	if help = c.ok("", "mcp", "--help"); !strings.Contains(help, "-db") || strings.Contains(help, "-json") {
 		t.Errorf("mcp --help: %s", help)
+	}
+
+	help = c.ok("", "web", "--help")
+	if !strings.Contains(help, "-db") || !strings.Contains(help, "-port") || !strings.Contains(help, "default 4680") || strings.Contains(help, "-json") {
+		t.Errorf("web --help: %s", help)
 	}
 }
 
@@ -398,6 +407,78 @@ func TestJSONMatchesMCP(t *testing.T) {
 	}
 }
 
+func TestWeb(t *testing.T) {
+	for _, sig := range []os.Signal{os.Interrupt, syscall.SIGTERM} {
+		t.Run(sig.String(), func(t *testing.T) {
+			c := newRepo(t)
+			c.ok("", "board", "create", "b")
+
+			cmd := exec.CommandContext(t.Context(), binary, "web", "--port", "0")
+			cmd.Dir = c.dir
+
+			var stderr bytes.Buffer
+
+			cmd.Stderr = &stderr
+
+			stdout, err := cmd.StdoutPipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if err = cmd.Start(); err != nil {
+				t.Fatal(err)
+			}
+
+			out := bufio.NewReader(stdout)
+			line, _ := out.ReadString('\n')
+
+			url, ok := strings.CutSuffix(line, "  (Ctrl-C to stop)\n")
+			if !ok || !strings.HasPrefix(url, "http://127.0.0.1:") {
+				t.Fatalf("got %q", line)
+			}
+
+			page := func() string {
+				t.Helper()
+
+				res, getErr := http.Get(url + "/boards/b")
+				if getErr != nil {
+					t.Fatal(getErr)
+				}
+				defer res.Body.Close()
+
+				body, readErr := io.ReadAll(res.Body)
+				if readErr != nil || res.StatusCode != http.StatusOK {
+					t.Fatalf("%s: %s, %v", url, res.Status, readErr)
+				}
+
+				return string(body)
+			}
+
+			if strings.Contains(page(), "Add form") {
+				t.Error("the ticket is there before its creation")
+			}
+
+			c.ok("", "ticket", "create", "--board", "b", "--title", "Add form")
+
+			if got := page(); !strings.Contains(got, "Add form") {
+				t.Errorf("no new ticket in %s", got)
+			}
+
+			port := url[strings.LastIndex(url, ":")+1:]
+			c.fail("--port", "web", "--port", port) // taken
+
+			if err = cmd.Process.Signal(sig); err != nil {
+				t.Fatal(err)
+			}
+
+			rest, _ := io.ReadAll(out)
+			if err = cmd.Wait(); err != nil || len(rest) > 0 || stderr.Len() > 0 {
+				t.Errorf("after the signal: %v, stdout %q, stderr %q", err, rest, &stderr)
+			}
+		})
+	}
+}
+
 func TestErrors(t *testing.T) {
 	c := newRepo(t)
 	c.ok("", "board", "create", "b")
@@ -417,6 +498,12 @@ func TestErrors(t *testing.T) {
 	c.fail("either id or board is required", "ticket", "claim", "0", "--board", "b", "--agent", "a")
 	c.fail("ticket 0 not found", "ticket", "claim", "0", "--agent", "a")
 	c.fail("blocked-by", "ticket", "create", "--board", "b", "--title", "t", "--blocked-by", "1,x")
+	c.fail("--host must be an IP address", "web", "--host", "")
+	c.fail("--host must be an IP address", "web", "--host", "example.com")
+	c.fail("--host", "web", "--host", "192.0.2.1", "--port", "0") // not an address of this machine
+	c.fail("--port", "web", "--port", "70000")
+	c.fail("--port", "web", "--port", "-1")
+	c.fail("invalid value \"x\" for flag -port", "web", "--port", "x")
 	c.fail("database path is required", "board", "list", "--db", "")
 
 	t.Setenv("GIT_CEILING_DIRECTORIES", filepath.Dir(c.dir))

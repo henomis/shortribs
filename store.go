@@ -57,7 +57,8 @@ CREATE INDEX IF NOT EXISTS blockers_blocker ON blockers(blocker_id);
 // Store gives access to the Boards and Tickets of one repo. It is safe for
 // concurrent use, also by other processes that opened the same file.
 type Store struct {
-	db *sql.DB
+	db   *sql.DB
+	path string
 }
 
 // DefaultPath returns the database path shared by all worktrees of the git
@@ -97,7 +98,7 @@ func Open(path string) (*Store, error) {
 		return nil, err
 	}
 
-	s := &Store{db}
+	s := &Store{db, abs}
 
 	err = s.tx(context.Background(), func(tx *sql.Tx) error {
 		_, execErr := tx.Exec(schema)
@@ -110,6 +111,9 @@ func Open(path string) (*Store, error) {
 
 	return s, nil
 }
+
+// Path returns the absolute path of the database file.
+func (s *Store) Path() string { return s.path }
 
 // Close closes the database file.
 func (s *Store) Close() error { return s.db.Close() }
